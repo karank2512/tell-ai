@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Synthetic-only ranking-quality backtest harness: `tell backtest ranking-quality --input FILE` evaluates precision@k, lift over random and recency-only baselines, a deterministic shuffled-label placebo and a bootstrap interval for explicitly synthetic JSON snapshots. It refuses non-synthetic input, reads no database and changes no scoring behavior or weights (ADR 0046).
+
 ### Fixed
 
 - Correct the agent conventions for manual fixture recording, empty-case names and the existing 90% discovery coverage floor. Documentation only; no collector, scoring or test behavior changes.

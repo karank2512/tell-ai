@@ -234,3 +234,79 @@ Markdown table with a totals line. While a profile has fewer than 300 labels the
 "weights stay hand-tuned"; nothing here changes a weight. Past 300 labels the spec allows a
 logistic re-weighting to be *proposed* as a PR with the before/after precision in its
 description; that is a later phase.
+
+## 9. Ranking-quality backtest (synthetic-only)
+
+`feedback-report` answers a per-signal question: within the feedback rows of one profile, how
+precise is each `(signal_type, role_family)` group? It does not answer the company-ranking
+question "are positive labels concentrated at the top of the score order?" `tell/backtest/ranking.py`
+is the small offline harness for that second question. It changes neither scoring nor weights.
+
+The input is one JSON snapshot, normally copied or generated for an experiment. Every row is
+one company at one scoring instant:
+
+```json
+{
+  "provenance": "synthetic",
+  "rows": [
+    {
+      "company": "synthetic-alpha.example",
+      "score": 9.4,
+      "latest_signal_at": "2026-11-24T09:00:00+00:00",
+      "label": "useful",
+      "provenance": "synthetic"
+    }
+  ]
+}
+```
+
+`company` is an opaque unique key. `score` is the company score being ranked. `latest_signal_at`
+is the freshest signal timestamp behind that score and is used only for the recency baseline.
+`label` is `positive`, `negative`, or one of the SPEC feedback verdicts, mapped with the same
+rules as `tell/signals/feedback.py` (`useful`, `worked`, `booked` and `won` positive;
+`not_useful` and `already_knew` negative).
+
+The guard is deliberately strict: the top-level `provenance` and every row's `provenance` must
+be exactly `synthetic`. Missing, mixed, fixture, real or unknown provenance raises
+`NonSyntheticInputError`. The pure functions apply the same check, so a caller cannot bypass it
+by constructing rows directly. The harness reads no database, calls no network and does not use
+production feedback. This is not the real-data outcome log described in the D5 policy, and it
+does not weaken the D5 gate.
+
+Definitions:
+
+- Rows are ranked by `score` descending. Ties are deterministic, broken by `company` ascending.
+- `precision@k` is positives in the first `k` rows divided by `k`; `k` must not exceed N.
+- The random baseline is the positive prevalence `positives / N`, the expected precision of a
+  uniformly random ordering. `lift_over_random` is score `precision@k` divided by that baseline.
+- The recency baseline ranks by `latest_signal_at` descending with the same tie rule.
+  `lift_over_recency` is score `precision@k` divided by recency `precision@k`. A lift is `null`
+  when its denominator is zero.
+- The placebo keeps the score order fixed, shuffles the same label multiset with a deterministic
+  seed, and reports the mean placebo precision plus the share of replications at or above the
+  observed positive count. The share is descriptive evidence for inspection, not an automatic
+  significance decision.
+- The bootstrap resamples rows with replacement and reports a percentile interval for score
+  `precision@k` only. It is an interval for the supplied snapshot, not a claim about another
+  cohort or about causality.
+
+Run it with:
+
+```bash
+tell backtest ranking-quality \
+  --input tests/fixtures/ranking/synthetic.json \
+  --k 10 --placebo-runs 200 --bootstrap-runs 1000
+```
+
+The command prints one JSON object. The object carries `synthetic: true`,
+`provenance: "synthetic"` and the deterministic seed, reports no company keys, and ends with the
+caveat that the result is a synthetic measurement harness result rather than evidence of sales
+outcomes or production lift. The public fixture `tests/fixtures/ranking/synthetic.json` is hand-authored test data and
+is not an outcome sample.
+
+Interpretation limits: this is a snapshot ranking measure, not a causal estimate and not a
+weight-fit procedure. It is sensitive to how the labelled cohort was selected, to duplicate or
+missing outcomes, and to the chosen `k`. A positive lift in the synthetic fixture only shows
+that the harness can detect a planted ordering. Real outcome collection, baseline comparison
+and any weight-change proposal remain governed by `d5-evidence-thresholds.md` and require the
+separate owner decision and reviewed implementation gate described there.

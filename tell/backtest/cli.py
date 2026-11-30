@@ -13,6 +13,9 @@ Commands (each prints one JSON line per report written and exits non-zero on fai
 * ``refresh [--as-of DATE] [--out DIR] [--refresh]``: every public report (not
   ``dogfood``); ``tell backtest --refresh`` with no command does the same, the spelling
   PLAN Phase 10 uses for the weekly workflow.
+* ``ranking-quality --input FILE``: the synthetic-only score-ranking harness. It reads one
+  JSON snapshot, prints one JSON metrics object and touches neither the database nor the
+  network.
 * ``list``: the five report names.
 
 ``--refresh`` fetches external inputs before computing: for ``velocity-lead`` that is the
@@ -37,7 +40,7 @@ from typing import Annotated, Any
 import typer
 from sqlalchemy.orm import Session
 
-from tell.backtest import dogfood, noise, ops, speed_vs_press, velocity_lead
+from tell.backtest import dogfood, noise, ops, ranking, speed_vs_press, velocity_lead
 from tell.backtest.common import METHODS_DIR, Report, resolve_now, write_report
 from tell.backtest.wayback import DEFAULT_CACHE_DIR, WaybackClient
 from tell.db import session_scope
@@ -82,6 +85,17 @@ CacheOption = Annotated[Path, typer.Option("--wayback-cache", help="Wayback JSON
 BudgetOption = Annotated[
     int,
     typer.Option("--wayback-budget", min=0, help="Max Wayback requests with --refresh."),
+]
+RankingInputOption = Annotated[
+    Path,
+    typer.Option(
+        "--input",
+        help="Synthetic ranking snapshot JSON (provenance must be synthetic).",
+        exists=True,
+        file_okay=True,
+        dir_okay=False,
+        readable=True,
+    ),
 ]
 
 
@@ -224,6 +238,38 @@ def ops_command(
     """13.4: weeks unattended, success rate, freshness, coverage, resolution."""
     del refresh
     _write(ops.build_report, _now(as_of), out)
+
+
+@app.command("ranking-quality")
+def ranking_quality_command(
+    *,
+    input_path: RankingInputOption,
+    k: Annotated[int, typer.Option("--k", min=1, help="Top-k cutoff.")] = ranking.DEFAULT_K,
+    placebo_runs: Annotated[
+        int, typer.Option("--placebo-runs", min=0, help="Shuffled-label replications.")
+    ] = ranking.DEFAULT_PLACEBO_RUNS,
+    bootstrap_runs: Annotated[
+        int, typer.Option("--bootstrap-runs", min=0, help="Bootstrap replications.")
+    ] = ranking.DEFAULT_BOOTSTRAP_RUNS,
+    seed: Annotated[
+        int, typer.Option("--seed", help="Deterministic placebo and bootstrap seed.")
+    ] = ranking.DEFAULT_SEED,
+) -> None:
+    """Evaluate precision@k and lift for a synthetic labelled score snapshot."""
+    try:
+        rows = ranking.load_rows(input_path)
+        evaluation = ranking.evaluate_rows(
+            rows,
+            k=k,
+            placebo_runs=placebo_runs,
+            bootstrap_runs=bootstrap_runs,
+            seed=seed,
+        )
+    except ranking.RankingInputError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--input") from exc
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    _echo(evaluation.to_dict())
 
 
 @app.command("dogfood")
