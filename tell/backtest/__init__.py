@@ -9,4 +9,7 @@ study, rendered by :mod:`tell.backtest.common` from ``docs/methods/templates/``:
 * :mod:`tell.backtest.noise` (13.3);
 * :mod:`tell.backtest.ops` (13.4);
 * :mod:`tell.backtest.dogfood` (13.5), private, written to ``tell-private/reports`` only.
+
+:mod:`tell.backtest.ranking` is separate from the section 13 reports: a synthetic-only,
+database-free harness for precision@k and ranking lift.
 """
