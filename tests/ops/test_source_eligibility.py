@@ -192,10 +192,15 @@ def test_unrecognized_sources_fail_closed(source: str) -> None:
 # --- 2. permission is code, not configuration -------------------------------------------
 
 
-def test_default_fetch_plan_fetches_nothing() -> None:
+def test_default_fetch_plan_fetches_one_permitted_feed_and_no_google() -> None:
     plan = news_fetch_plan()
-    assert (plan.google_news, plan.company_feed_urls, plan.runs) == (False, frozenset(), False)
-    assert se.PERMITS == ()
+    assert (plan.google_news, plan.company_feed_urls, plan.runs) == (
+        False,
+        frozenset({"https://oneuptime.com/blog/rss.xml"}),
+        True,
+    )
+    assert [permit.feed_url for permit in se.PERMITS] == ["https://oneuptime.com/blog/rss.xml"]
+    assert se.PERMITS[0].evidence_ref == "docs/sources/oneuptime-blog-feed.md"
 
 
 def test_permits_never_enable_google_news() -> None:
@@ -215,8 +220,9 @@ def test_environment_cannot_enable_news(monkeypatch: pytest.MonkeyPatch) -> None
         monkeypatch.setenv(name, "1")
     # The module reads no environment at import or call time (see the AST test below),
     # so these settings can only matter if someone adds such a read; then this fails.
-    assert se.PERMITS == ()
-    assert news_fetch_plan().runs is False
+    assert [permit.feed_url for permit in se.PERMITS] == ["https://oneuptime.com/blog/rss.xml"]
+    assert news_fetch_plan().company_feed_urls == frozenset({"https://oneuptime.com/blog/rss.xml"})
+    assert news_fetch_plan().google_news is False
     url, payload = _google()
     assert not classify_event("news", "news_funding", url, payload).eligible
 
@@ -472,14 +478,19 @@ def test_every_decision_carries_the_policy_version() -> None:
 
 
 def test_coverage_is_unavailable_not_zero() -> None:
-    assert news_coverage() == (
+    assert news_coverage(()) == (
         NewsCoverage.UNAVAILABLE,
         "google_news_excluded;no_company_feed_permits",
+    )
+    assert news_coverage() == (
+        NewsCoverage.PARTIAL,
+        "google_news_excluded;company_feeds_permitted_only",
     )
     assert news_coverage((PERMIT,))[0] is NewsCoverage.PARTIAL
     empty = ExclusionAudit().to_log_dict()
     assert empty["evaluated"] == 0
-    assert empty["news_coverage"] == "unavailable"
+    assert empty["news_coverage"] == "partial"
+    assert empty["permits"] == 1
 
 
 SECRET_DB = "postgresql+psycopg://" + "synthetic-user:synthetic-pw@db.example/tell"

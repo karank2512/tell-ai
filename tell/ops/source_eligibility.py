@@ -154,10 +154,6 @@ class FeedPermit:
             raise ValueError(msg)
 
 
-PERMITS: Final[tuple[FeedPermit, ...]] = ()
-"""No company feed has recorded permission (source-safety review, 2026-11-16). Empty on purpose."""
-
-
 # --- provenance -----------------------------------------------------------------------------
 
 
@@ -173,6 +169,19 @@ def _host(url: object) -> str | None:
 
 def _is_google_host(host: str) -> bool:
     return host == "google.com" or host.endswith(".google.com")
+
+
+PERMITS: Final[tuple[FeedPermit, ...]] = (
+    FeedPermit(
+        feed_url="https://oneuptime.com/blog/rss.xml",
+        evidence_ref="docs/sources/oneuptime-blog-feed.md",
+        recorded_on=date(2026, 12, 3),
+    ),
+)
+"""Recorded feed permissions. One entry: the OneUptime blog, openly licensed (CC BY 4.0).
+
+The source-safety review of 2026-11-16 found no recorded permission; this is the first. Each
+entry needs a reviewed evidence file under ``docs/sources/``. Google hosts are refused."""
 
 
 def _news_provenance(url: object, payload: Mapping[str, Any]) -> tuple[Provenance, Reason | None]:

@@ -16,14 +16,21 @@ pytestmark = pytest.mark.production_news_plan
 NOW = datetime(2026, 12, 3, 12, 0, tzinfo=UTC)
 
 
-def test_production_plan_has_no_google_news_and_no_permitted_feeds() -> None:
+ONEUPTIME = "https://oneuptime.com/blog/rss.xml"
+
+
+def test_production_plan_has_no_google_news_and_one_permitted_feed() -> None:
     plan = news_fetch_plan()
     assert plan.google_news is False
-    assert plan.company_feed_urls == frozenset()
-    assert plan.runs is False
+    assert plan.company_feed_urls == frozenset({ONEUPTIME})
+    assert plan.runs is True
 
 
-def test_collect_with_the_production_plan_sends_no_request(db_session) -> None:  # type: ignore[no-untyped-def]
+def test_collect_with_no_permits_sends_no_request(
+    db_session,
+    monkeypatch: pytest.MonkeyPatch,  # type: ignore[no-untyped-def]
+) -> None:
+    monkeypatch.setattr(news, "news_fetch_plan", lambda *a, **k: FetchPlan(False, frozenset()))
     with respx.mock(assert_all_called=False) as mock:
         route = mock.route().mock(return_value=httpx.Response(500))
         result = news.collect(db_session, run_id="policy-1", now=NOW)
