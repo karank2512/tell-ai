@@ -190,6 +190,10 @@ def normalize_name(name: str) -> str:
     words = cleaned.split()
     if len(words) > 1 and words[0] == "the":
         words = words[1:]
+    # "Acme Corp dba Zephyr" names the legal entity Acme Corp under the trade name
+    # Zephyr; the entity the matcher should see is the part before ``dba``.
+    if "dba" in words[1:]:
+        words = words[: words.index("dba", 1)]
     return " ".join(words)
 
 

@@ -1,0 +1,64 @@
+{
+  "apiVersion": "1",
+  "jobs": [
+    {
+      "id": "a1b2c3d4-0001-4000-8000-0000000000a1",
+      "title": "Clinical Data Engineer",
+      "department": "Data",
+      "team": "Platform",
+      "employmentType": "FullTime",
+      "location": "New York, NY (HQ)",
+      "shouldDisplayCompensationOnJobPostings": false,
+      "secondaryLocations": [
+        { "location": "Remote (US)", "address": { "postalAddress": { "addressCountry": "USA" } } }
+      ],
+      "publishedAt": "2026-11-15T14:20:00.000+00:00",
+      "isListed": true,
+      "isRemote": true,
+      "workplaceType": "Remote",
+      "address": { "postalAddress": { "addressCountry": "United States" } },
+      "jobUrl": "https://jobs.ashbyhq.com/kelvora/a1b2c3d4-0001-4000-8000-0000000000a1",
+      "applyUrl": "https://jobs.ashbyhq.com/kelvora/a1b2c3d4-0001-4000-8000-0000000000a1/application",
+      "descriptionHtml": "<h1>About the Role</h1><p>Build pipelines for clinical datasets.</p>",
+      "descriptionPlain": "ABOUT THE ROLE\n\nBuild pipelines for clinical datasets."
+    },
+    {
+      "id": "a1b2c3d4-0002-4000-8000-0000000000a2",
+      "title": "Regulatory Affairs Associate",
+      "department": "Regulatory",
+      "team": "Compliance",
+      "employmentType": "FullTime",
+      "location": "New York, NY (HQ)",
+      "shouldDisplayCompensationOnJobPostings": false,
+      "secondaryLocations": [],
+      "publishedAt": "2026-11-18T09:00:00.000+00:00",
+      "isListed": true,
+      "isRemote": false,
+      "workplaceType": "OnSite",
+      "address": { "postalAddress": { "addressCountry": "United States" } },
+      "jobUrl": "https://jobs.ashbyhq.com/kelvora/a1b2c3d4-0002-4000-8000-0000000000a2",
+      "applyUrl": "https://jobs.ashbyhq.com/kelvora/a1b2c3d4-0002-4000-8000-0000000000a2/application",
+      "descriptionHtml": "<h1>About the Role</h1><p>Prepare submission packages.</p>",
+      "descriptionPlain": "ABOUT THE ROLE\n\nPrepare submission packages."
+    },
+    {
+      "id": "a1b2c3d4-0003-4000-8000-0000000000a3",
+      "title": "People Operations Generalist",
+      "department": null,
+      "team": "People",
+      "employmentType": null,
+      "location": "Remote (US)",
+      "shouldDisplayCompensationOnJobPostings": false,
+      "secondaryLocations": [],
+      "publishedAt": "2026-11-21T17:40:00.000+00:00",
+      "isListed": true,
+      "isRemote": null,
+      "workplaceType": null,
+      "address": null,
+      "jobUrl": "https://jobs.ashbyhq.com/kelvora/a1b2c3d4-0003-4000-8000-0000000000a3",
+      "applyUrl": "https://jobs.ashbyhq.com/kelvora/a1b2c3d4-0003-4000-8000-0000000000a3/application",
+      "descriptionHtml": null,
+      "descriptionPlain": null
+    }
+  ]
+}

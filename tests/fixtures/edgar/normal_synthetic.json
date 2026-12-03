@@ -1,0 +1,74 @@
+[
+  {
+    "accessionNumber": "0009992000-26-000001",
+    "cik": "9992000001",
+    "formType": "D",
+    "dateFiled": "2026-11-24",
+    "fileNumber": "021-999001",
+    "primaryIssuer": {
+      "cik": "0009992001",
+      "entityName": "Veltrix Systems, Inc.",
+      "issuerAddress": {
+        "city": "SAN FRANCISCO",
+        "stateOrCountry": "CA",
+        "zipCode": "94107"
+      },
+      "jurisdictionOfInc": "DELAWARE",
+      "yearOfInc": 2023,
+      "entityType": "Corporation",
+      "issuerPreviousNameList": []
+    },
+    "offeringData": {
+      "industryGroup": { "industryGroupType": "Other Technology" },
+      "federalExemptionsExclusions": ["06b", "3C"],
+      "typeOfFiling": {
+        "newOrAmendment": { "isAmendment": false, "previousAccessionNumber": null },
+        "dateOfFirstSale": "2026-11-10"
+      },
+      "offeringSalesAmounts": {
+        "totalOfferingAmount": 15000000,
+        "totalOfferingAmountIndefinite": false,
+        "totalAmountSold": 8200000,
+        "totalRemaining": 6800000,
+        "totalRemainingIndefinite": false
+      },
+      "investors": { "totalNumberAlreadyInvested": 9 }
+    }
+  },
+  {
+    "accessionNumber": "0009992000-26-000002",
+    "cik": "9992000019",
+    "formType": "D",
+    "dateFiled": "2026-11-24",
+    "fileNumber": "021-999002",
+    "primaryIssuer": {
+      "cik": "0009992019",
+      "entityName": "Kelvora Biologics LLC",
+      "issuerAddress": {
+        "city": "NEW YORK",
+        "stateOrCountry": "NY",
+        "zipCode": "10013"
+      },
+      "jurisdictionOfInc": "DELAWARE",
+      "yearOfInc": 2024,
+      "entityType": "Limited Liability Company",
+      "issuerPreviousNameList": []
+    },
+    "offeringData": {
+      "industryGroup": { "industryGroupType": "Biotechnology" },
+      "federalExemptionsExclusions": ["06b"],
+      "typeOfFiling": {
+        "newOrAmendment": { "isAmendment": false, "previousAccessionNumber": null },
+        "dateOfFirstSale": null
+      },
+      "offeringSalesAmounts": {
+        "totalOfferingAmount": 6000000,
+        "totalOfferingAmountIndefinite": false,
+        "totalAmountSold": 1500000,
+        "totalRemaining": 4500000,
+        "totalRemainingIndefinite": false
+      },
+      "investors": { "totalNumberAlreadyInvested": 3 }
+    }
+  }
+]

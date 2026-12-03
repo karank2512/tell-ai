@@ -1,0 +1,100 @@
+[
+  {
+    "name": "Veltrix Systems",
+    "website": "https://veltrix.example",
+    "batch": "Winter 2024",
+    "all_locations": "San Francisco, CA, USA",
+    "status": "Active"
+  },
+  {
+    "name": "Veltrix Health",
+    "website": "https://veltrix-health.example",
+    "batch": "Winter 2024",
+    "all_locations": "Austin, TX, USA",
+    "status": "Active"
+  },
+  {
+    "name": "Brevano Robotics",
+    "website": "https://brevano.example",
+    "batch": "Summer 2023",
+    "all_locations": "Boston, MA, USA",
+    "status": "Active"
+  },
+  {
+    "name": "Kelvora",
+    "website": "https://kelvora.example",
+    "batch": "Winter 2023",
+    "all_locations": "New York, NY, USA",
+    "status": "Active"
+  },
+  {
+    "name": "Kelvora Health",
+    "website": "https://kelvora-health.example",
+    "batch": "Summer 2022",
+    "all_locations": "New York, NY, USA",
+    "status": "Active"
+  },
+  {
+    "name": "Solbriar Energy",
+    "website": "https://solbriar.example",
+    "batch": "Winter 2024",
+    "all_locations": "Denver, CO, USA",
+    "status": "Active"
+  },
+  {
+    "name": "4Fold Analytics",
+    "website": "https://4fold.example",
+    "batch": "Spring 2024",
+    "all_locations": "New York, NY, USA",
+    "status": "Active"
+  },
+  {
+    "name": "Morvay Therapeutics",
+    "website": "https://morvay.example",
+    "batch": "Summer 2023",
+    "all_locations": "San Diego, CA, USA",
+    "status": "Active"
+  },
+  {
+    "name": "Halcyon Systems",
+    "website": "https://halcyon-sys.example",
+    "batch": "Winter 2023",
+    "all_locations": "Chicago, IL, USA",
+    "status": "Active"
+  },
+  {
+    "name": "Halcyon Materials",
+    "website": "https://halcyon-mat.example",
+    "batch": "Summer 2024",
+    "all_locations": "Chicago, IL, USA",
+    "status": "Active"
+  },
+  {
+    "name": "Osprey Dynamics",
+    "website": "https://osprey.example",
+    "batch": "Winter 2025",
+    "all_locations": "Austin, TX, USA",
+    "status": "Active"
+  },
+  {
+    "name": "Driftline",
+    "website": "https://driftline.example",
+    "batch": "Summer 2024",
+    "all_locations": "Portland, OR, USA",
+    "status": "Active"
+  },
+  {
+    "name": "Driftline Collective",
+    "website": "https://driftline-co.example",
+    "batch": "Winter 2025",
+    "all_locations": "Seattle, WA, USA",
+    "status": "Active"
+  },
+  {
+    "name": "Amberline",
+    "website": "https://amberline.example",
+    "batch": "Summer 2025",
+    "all_locations": "New York, NY, USA",
+    "status": "Public"
+  }
+]

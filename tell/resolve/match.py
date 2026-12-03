@@ -90,6 +90,7 @@ carry :data:`tell.collectors.base.R1_MATCH` for the same reason.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -833,6 +834,10 @@ def _name_rules(
     return _decision("R6", None, best, candidates)
 
 
+_ACTION_ORDER: dict[Action, int] = {"auto_link": 0, "review": 1, "unlinked": 2}
+"""Better decisions sort lower: an auto-link beats a review beats a miss."""
+
+
 def match_name(
     session: Session,
     name: str,
@@ -854,7 +859,9 @@ def match_name(
     ``cik`` (an EDGAR event's CIK) turns on R0: it links to the company holding that CIK
     when the CIK's ``cik_source`` is trusted (ADR 0035). ``edgar`` says the name comes from
     an EDGAR filing (implied by ``issuer`` or ``cik``): an auto-link of a filing without
-    issuer facts to a company with no YC status then needs guard (f) too.
+    issuer facts to a company with no YC status then needs guard (f) too. A name that
+    keeps internal hyphens is retried once dehyphenated when that would improve the
+    decision (a filed "Brevano-Robotics, Inc." matches a "Brevano Robotics" alias).
     """
     edgar = edgar or issuer is not None or cik is not None
     idx = index if index is not None else AliasIndex.from_session(session)
@@ -878,9 +885,27 @@ def match_name(
             excluded.fund_signals = signals
             return excluded
 
-    return _name_rules(
+    decision = _name_rules(
         idx, norm, alt, candidates, state=state, city=city, issuer=issuer, edgar=edgar, cik=cik
     )
+    # A legal name keeps its hyphens ("Brevano-Robotics, Inc."), but the same brand is
+    # often registered spaced ("brevano robotics" from the directory name): retry the
+    # dehyphenated form and keep it only when it strictly improves the decision.
+    if decision.action != "auto_link" and "-" in norm:
+        spaced = match_name(
+            session,
+            name.replace("-", " "),
+            state=state,
+            city=city,
+            on_domain_company_id=on_domain_company_id,
+            index=idx,
+            issuer=issuer,
+            cik=cik,
+            edgar=edgar,
+        )
+        if _ACTION_ORDER[spaced.action] < _ACTION_ORDER[decision.action]:
+            return spaced
+    return decision
 
 
 # --- resolving events ------------------------------------------------------------------------
@@ -947,6 +972,10 @@ def issuer_facts(event: EventRow) -> IssuerFacts | None:
     return IssuerFacts.from_payload(name.strip(), event.payload)
 
 
+_NEWS_WHEN = re.compile(r"\s+when:\d+d\s*$")
+"""The freshness clause every cohort Google News query appends (``q="Acme" when:7d``)."""
+
+
 def _news_name(payload: Mapping[str, Any]) -> str | None:
     """The company name a Google News query URL carries (``q="Acme"``), when any."""
     query = payload.get("query")
@@ -957,7 +986,7 @@ def _news_name(payload: Mapping[str, Any]) -> str | None:
     except ValueError:
         return None
     for value in values:
-        text = value.strip().strip('"').strip()
+        text = _NEWS_WHEN.sub("", value.strip()).strip('"').strip()
         if text:
             return text
     return None
@@ -1173,7 +1202,10 @@ def resolve_events(
     empty, and the issuer name
     plus every previous name become aliases; an R4 link writes only ``company_id``. R5
     opens one ``review_queue`` item per event (never twice); a pair a human already
-    rejected is left unlinked instead. R6 leaves the event unlinked and kept.
+    rejected is left unlinked instead. R6 leaves the event unlinked and kept. When the
+    issuer's own name does not auto-link, each ``previous_names`` entry is tried in
+    order and the first strictly better decision stands (a rebranded filer resolves
+    through the name it used before), with ``matched_name`` recording which name won.
 
     Events whose payload already carries an R0-R6 decision are skipped unless ``retry``
     is set, so a second run changes nothing; ``retry`` re-evaluates unlinked events
@@ -1188,17 +1220,10 @@ def resolve_events(
         if subject is None:
             stats.no_name += 1
             continue
-        decision = match_name(
-            session,
-            subject.name,
-            state=subject.state,
-            city=subject.city,
-            index=index,
-            issuer=subject.facts,
-            cik=subject.cik if event.source == "edgar" else None,
-            edgar=event.source == "edgar",
-        )
+        decision, matched = _decide(session, event, subject, index)
         audit = decision.audit(now=now)
+        if matched != subject.name:
+            audit["matched_name"] = matched
         previous = event.payload.get("match")
         if isinstance(previous, dict) and previous.get("rule") not in RULES:
             audit["source_rule"] = previous.get("rule")
@@ -1234,6 +1259,44 @@ def resolve_events(
         _log.debug("resolve: %s %s -> %s", event.source, event.event_id[:12], decision.rule)
     session.flush()
     return stats
+
+
+def _decide(
+    session: Session, event: EventRow, subject: _Subject, index: AliasIndex
+) -> tuple[MatchDecision, str]:
+    """The best decision for ``subject`` and the name that earned it.
+
+    The issuer's own name goes first; a rebranded issuer files under a name nobody
+    watches but its ``previous_names`` carry the old one that is an alias already, so
+    each is retried in order and the first strictly better decision (an auto-link,
+    then a review) stands.
+    """
+    edgar = event.source == "edgar"
+    cik = subject.cik if edgar else None
+
+    def decide(name: str) -> MatchDecision:
+        return match_name(
+            session,
+            name,
+            state=subject.state,
+            city=subject.city,
+            index=index,
+            issuer=subject.facts,
+            cik=cik,
+            edgar=edgar,
+        )
+
+    decision = decide(subject.name)
+    matched = subject.name
+    if decision.action == "auto_link":
+        return decision, matched
+    for previous_name in subject.previous_names:
+        alternate = decide(previous_name)
+        if _ACTION_ORDER[alternate.action] < _ACTION_ORDER[decision.action]:
+            decision, matched = alternate, previous_name
+            if decision.action == "auto_link":
+                break
+    return decision, matched
 
 
 def backfill_aliases(session: Session) -> int:

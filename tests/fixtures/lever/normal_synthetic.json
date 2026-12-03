@@ -1,0 +1,80 @@
+[
+  {
+    "additionalPlain": "Brevano Robotics is an equal opportunity employer.",
+    "additional": "<div>Brevano Robotics is an equal opportunity employer.</div>",
+    "categories": {
+      "commitment": "Permanent",
+      "department": "Engineering",
+      "location": "Boston, MA",
+      "team": "Controls",
+      "allLocations": ["Boston, MA"]
+    },
+    "createdAt": 1794468000000,
+    "descriptionPlain": "The Controls team owns path planning for warehouse robots.",
+    "description": "<div>The Controls team owns path planning for warehouse robots.</div>",
+    "id": "9b1c2d3e-0001-4000-8000-000000000001",
+    "lists": [
+      {
+        "text": "What You'll Do",
+        "content": "<li>Ship motion-planning improvements to production fleets.</li>"
+      }
+    ],
+    "text": "Robotics Engineer - Controls",
+    "country": "US",
+    "workplaceType": "hybrid",
+    "opening": "",
+    "openingPlain": "",
+    "descriptionBody": "<div>The Controls team owns path planning for warehouse robots.</div>",
+    "descriptionBodyPlain": "The Controls team owns path planning for warehouse robots.",
+    "hostedUrl": "https://jobs.lever.co/brevano/9b1c2d3e-0001-4000-8000-000000000001",
+    "applyUrl": "https://jobs.lever.co/brevano/9b1c2d3e-0001-4000-8000-000000000001/apply"
+  },
+  {
+    "additionalPlain": "",
+    "additional": "",
+    "categories": {
+      "commitment": "Internship",
+      "department": "Engineering",
+      "location": "Boston, MA",
+      "team": "Simulation",
+      "allLocations": ["Boston, MA"]
+    },
+    "createdAt": 1794554400000,
+    "descriptionPlain": "A 12-week internship on the robot simulation stack.",
+    "description": "<div>A 12-week internship on the robot simulation stack.</div>",
+    "id": "9b1c2d3e-0002-4000-8000-000000000002",
+    "lists": [],
+    "text": "Simulation Intern (Summer 2027)",
+    "country": "US",
+    "workplaceType": "onsite",
+    "opening": "",
+    "openingPlain": "",
+    "descriptionBody": "<div>A 12-week internship on the robot simulation stack.</div>",
+    "descriptionBodyPlain": "A 12-week internship on the robot simulation stack.",
+    "hostedUrl": "https://jobs.lever.co/brevano/9b1c2d3e-0002-4000-8000-000000000002",
+    "applyUrl": "https://jobs.lever.co/brevano/9b1c2d3e-0002-4000-8000-000000000002/apply"
+  },
+  {
+    "additionalPlain": "The United States base range for this position is $140,000-$180,000 USD, plus equity.",
+    "additional": "<div>The United States base range for this position is $140,000-$180,000 USD, plus equity.</div>",
+    "categories": {
+      "location": "Remote (US)",
+      "team": "Platform",
+      "allLocations": ["Remote (US)", "Boston, MA"]
+    },
+    "createdAt": 1794640800000,
+    "descriptionPlain": "Platform keeps the fleet management plane running.",
+    "description": "<div>Platform keeps the fleet management plane running.</div>",
+    "id": "9b1c2d3e-0003-4000-8000-000000000003",
+    "lists": [],
+    "text": "Site Reliability Engineer",
+    "country": "US",
+    "workplaceType": "remote",
+    "opening": "",
+    "openingPlain": "",
+    "descriptionBody": "<div>Platform keeps the fleet management plane running.</div>",
+    "descriptionBodyPlain": "Platform keeps the fleet management plane running.",
+    "hostedUrl": "https://jobs.lever.co/brevano/9b1c2d3e-0003-4000-8000-000000000003",
+    "applyUrl": "https://jobs.lever.co/brevano/9b1c2d3e-0003-4000-8000-000000000003/apply"
+  }
+]

@@ -1,0 +1,59 @@
+{
+  "offset": 0,
+  "limit": 100,
+  "totalFound": 2,
+  "content": [
+    {
+      "id": "744000990001001",
+      "name": "Grid Integration Engineer",
+      "uuid": "26e06327-9901-4000-a000-0000000000a1",
+      "jobAdId": "09b9f4e2-9901-4000-b000-0000000000a1",
+      "defaultJobAd": true,
+      "refNumber": "REF990001A",
+      "company": { "identifier": "SolbriarEnergy", "name": "Solbriar Energy" },
+      "releasedDate": "2026-11-19T11:12:13.014Z",
+      "location": {
+        "city": "Denver",
+        "region": "CO",
+        "country": "us",
+        "remote": false,
+        "hybrid": true,
+        "fullLocation": "Denver, CO, United States"
+      },
+      "industry": { "id": "utilities", "label": "Utilities" },
+      "department": {},
+      "function": { "id": "engineering", "label": "Engineering" },
+      "typeOfEmployment": { "id": "permanent", "label": "Full-time" },
+      "experienceLevel": { "id": "mid_senior_level", "label": "Mid-Senior level" },
+      "visibility": "PUBLIC",
+      "ref": "https://api.smartrecruiters.com/v1/companies/SolbriarEnergy/postings/744000990001001",
+      "language": { "code": "en", "label": "English", "labelNative": "English (US)" }
+    },
+    {
+      "id": "744000990001002",
+      "name": "Energy Markets Analyst",
+      "uuid": "26e06327-9902-4000-a000-0000000000a2",
+      "jobAdId": "09b9f4e2-9902-4000-b000-0000000000a2",
+      "defaultJobAd": true,
+      "refNumber": "REF990002B",
+      "company": { "identifier": "SolbriarEnergy", "name": "Solbriar Energy" },
+      "releasedDate": "2026-11-22T08:45:00.500Z",
+      "location": {
+        "city": "Denver",
+        "region": "CO",
+        "country": "us",
+        "remote": true,
+        "hybrid": false,
+        "fullLocation": "Denver, CO, United States"
+      },
+      "industry": { "id": "utilities", "label": "Utilities" },
+      "department": { "id": "d1", "label": "Markets" },
+      "function": { "id": "analysis", "label": "Analysis" },
+      "typeOfEmployment": { "id": "permanent", "label": "Full-time" },
+      "experienceLevel": { "id": "associate", "label": "Associate" },
+      "visibility": "PUBLIC",
+      "ref": "https://api.smartrecruiters.com/v1/companies/SolbriarEnergy/postings/744000990001002",
+      "language": { "code": "en", "label": "English", "labelNative": "English (US)" }
+    }
+  ]
+}
