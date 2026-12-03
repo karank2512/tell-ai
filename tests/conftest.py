@@ -19,10 +19,12 @@ session start, from the environment or the checkout's ``.env``.
 
 from __future__ import annotations
 
+import importlib
 import os
 import secrets
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from alembic import command
@@ -183,3 +185,33 @@ def db_session(engine: Engine) -> Iterator[Session]:
     finally:
         session.rollback()
         session.close()
+
+
+# --- news source plan ----------------------------------------------------------------------------
+# The production news plan fetches no Google News and only permitted company feeds, and
+# ``PERMITS`` is empty. Tests of collector mechanics (parsing, budgets, blocks, the CLI) run the
+# collector under a plan that allows everything. ``tests/collectors/test_news_policy.py`` opts
+# out with the ``production_news_plan`` marker and covers the real plan.
+
+
+class _EveryFeed:
+    """A feed-URL container that contains every URL."""
+
+    def __contains__(self, item: object) -> bool:
+        return True
+
+    def __bool__(self) -> bool:
+        return True
+
+
+class _FullNewsPlan:
+    google_news = True
+    company_feed_urls: Any = _EveryFeed()
+    runs = True
+
+
+@pytest.fixture(autouse=True)
+def _full_news_plan(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    if request.node.get_closest_marker("production_news_plan") is None:
+        news = importlib.import_module("tell.collectors.news")
+        monkeypatch.setattr(news, "news_fetch_plan", lambda *a, **k: _FullNewsPlan())

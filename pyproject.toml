@@ -165,6 +165,7 @@ testpaths = ["tests"]
 addopts = "-q -ra --strict-markers"
 markers = [
   "db: tests that need the temporary Postgres database",
+  "production_news_plan: run the news collector under the real source plan, not the full test plan",
 ]
 filterwarnings = ["error::DeprecationWarning:tell.*"]
 

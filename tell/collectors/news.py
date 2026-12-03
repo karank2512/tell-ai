@@ -119,6 +119,7 @@ from tell.collectors.news_classify import classify, event_type, redact_leadershi
 from tell.config import get_settings
 from tell.http import HostRateBudgets, RateBudget, RetryExhausted, fetch, make_client
 from tell.models import Company, CompanyFeed, EventRow, Run, WatchlistItem
+from tell.ops.source_eligibility import FetchPlan, news_fetch_plan
 
 __all__ = [
     "COHORTS",
@@ -247,6 +248,7 @@ SITE_COUNTERS: Final[tuple[str, ...]] = (
     "not_modified",
     "dead",
     "feeds_cached",
+    "discovery_not_permitted",
 )
 """``runs.notes["site"]`` keys: what the company-site work did this run."""
 
@@ -982,6 +984,13 @@ class _Run:
     feeds: dict[int, list[CompanyFeed]] = field(default_factory=dict)
     when_days: int = DEFAULT_WHEN_DAYS
     commit: Commit | None = None
+    plan: FetchPlan | None = None
+
+
+def run_plan_google(run: _Run) -> bool:
+    """Whether this run may query Google News. The production plan never does."""
+    plan = run.plan if run.plan is not None else news_fetch_plan()
+    return plan.google_news
 
 
 def _ref(company: Company) -> CompanyRef:
@@ -1144,11 +1153,13 @@ def _site_plan(run: _Run, company: Company) -> _SitePlan | None:
     """
     rows = run.feeds.get(company.id, [])
     ref = _ref(company)
+    plan = run.plan if run.plan is not None else news_fetch_plan()
     if any(row.status in ("active", "paused") for row in rows):
         due = tuple(
             _FeedPlan(row.id, row.feed_url, row.etag, row.last_modified)
             for row in rows
             if row.status == "active"
+            and row.feed_url in plan.company_feed_urls
             and (row.last_polled_at is None or run.now - row.last_polled_at >= CACHE_TTL)
         )
         if not due:
@@ -1161,6 +1172,11 @@ def _site_plan(run: _Run, company: Company) -> _SitePlan | None:
         and run.now - row.last_polled_at < DISCOVERY_RETRY
         for row in rows
     )
+    if not plan.google_news:
+        # Discovery probes arbitrary company hostnames, so no feed URL is permitted yet.
+        # Only the full legacy plan discovers; the production plan never does.
+        run.result.site["discovery_not_permitted"] += 1
+        return None
     if company.id in run.misses or recently_dead:
         run.result.site["discovery_not_due"] += 1
         return None
@@ -1248,7 +1264,7 @@ def _poll_companies(
                 "position": attempted + 1,
             }
             break
-        if run.result.google_requests >= max_requests:
+        if run_plan_google(run) and run.result.google_requests >= max_requests:
             run.result.request_cap_reached = True
             run.result.stopped = {
                 "reason": "request_cap",
@@ -1258,7 +1274,7 @@ def _poll_companies(
             break
         attempted += 1
         try:
-            answered = _poll_google_news(run, company)
+            answered = _poll_google_news(run, company) if run_plan_google(run) else False
         except _BlockedError as blocked:
             run.result.blocked = {
                 "status": blocked.status,
@@ -1299,6 +1315,13 @@ def _poll_companies(
 
 def _commit(session: Session) -> None:
     session.commit()
+
+
+def _policy_stop(when_days: int, cohort: str | None, site_workers: int) -> NewsRunResult:
+    """The result of a run the source plan allows nothing for: no request, no read, no write."""
+    result = NewsRunResult(when_days=when_days, cohort=cohort, site_workers=site_workers)
+    result.stopped = {"reason": "source_policy", "company_id": None, "position": 0}
+    return result
 
 
 def collect(
@@ -1362,6 +1385,10 @@ def collect(
         msg = f"site_workers must be >= 1, got {site_workers}"
         raise ValueError(msg)
     google_news_url("window check", when_days)  # rejects a bad window before any request
+    plan = news_fetch_plan()
+    if not plan.runs:
+        _logger.warning("news: no permitted source (Google News excluded, no feed permits)")
+        return _policy_stop(when_days, cohort, site_workers)
     http = client if client is not None else make_client()
     google = budgets or _default_google_budgets()
     run = _Run(
@@ -1374,6 +1401,7 @@ def collect(
         now=now,
         when_days=when_days,
         commit=commit,
+        plan=plan,
     )
     started = clock()
     pending: _Pending = {}
