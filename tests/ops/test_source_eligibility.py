@@ -45,7 +45,19 @@ GNEWS_QUERY = "https://news.google.com/rss/search?q=%22Quillstone+Analytics%22+w
 GNEWS_ITEM = "https://news.google.com/rss/articles/CBMiSYNTHETIC?oc=5"
 FEED = "https://quillstone.example/blog/atom.xml"
 OTHER_FEED = "https://brightloom.example/feed"
-PERMIT = FeedPermit(FEED, "docs/sources/permits/quillstone.md", date(2026, 11, 17))
+ATTRIBUTION = {
+    "source_name": "Quillstone Blog",
+    "source_url": "https://quillstone.example/blog",
+    "license_name": "Creative Commons Attribution 4.0 International",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+}
+OTHER_ATTRIBUTION = {
+    "source_name": "Brightloom Changelog",
+    "source_url": "https://brightloom.example",
+    "license_name": "Creative Commons Attribution 4.0 International",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+}
+PERMIT = FeedPermit(FEED, "docs/sources/permits/quillstone.md", date(2026, 11, 17), **ATTRIBUTION)
 
 EXCLUDED = Decision(Provenance.GOOGLE_NEWS, Reason.GOOGLE_NEWS_EXCLUDED)
 CLEAN = Decision(Provenance.INDEPENDENT, Reason.INDEPENDENT_SOURCE)
@@ -108,7 +120,12 @@ def test_collector_company_feed_rows_need_a_feed_specific_permit() -> None:
         args = (event.source, event.type, event.url, event.payload)
         assert classify_event(*args).reason is Reason.NO_FEED_PERMIT
         assert classify_event(*args, permits=(PERMIT,)).reason is Reason.FEED_PERMITTED
-        other = FeedPermit(OTHER_FEED, "docs/sources/permits/brightloom.md", date(2026, 11, 17))
+        other = FeedPermit(
+            OTHER_FEED,
+            "docs/sources/permits/brightloom.md",
+            date(2026, 11, 17),
+            **OTHER_ATTRIBUTION,
+        )
         assert classify_event(*args, permits=(other,)).reason is Reason.NO_FEED_PERMIT
 
 
@@ -268,7 +285,28 @@ def test_module_is_pure_standard_library() -> None:
 )
 def test_bad_permits_are_refused(feed_url: str, evidence: str) -> None:
     with pytest.raises(ValueError, match=r"must|cannot"):
-        FeedPermit(feed_url, evidence, date(2026, 11, 17))
+        FeedPermit(feed_url, evidence, date(2026, 11, 17), **ATTRIBUTION)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("source_name", " "),
+        ("license_name", ""),
+        ("source_url", "not a url"),
+        ("source_url", "http://quillstone.example/blog"),
+        ("source_url", "https://user:pw@quillstone.example/blog"),
+        ("license_url", "ftp://creativecommons.org/licenses/by/4.0/"),
+    ],
+)
+def test_permits_need_real_attribution_fields(field: str, value: str) -> None:
+    with pytest.raises(ValueError, match="must"):
+        FeedPermit(
+            FEED,
+            "docs/sources/permits/quillstone.md",
+            date(2026, 11, 17),
+            **{**ATTRIBUTION, field: value},
+        )
 
 
 # --- 3. descendants and lineage ------------------------------------------------------------
@@ -550,3 +588,137 @@ def test_decisions_and_permits_carry_no_row_content() -> None:
     rendered = repr(_news(url, payload))
     for leaked in (TITLE, SECRET_HOOK, "google.com"):
         assert leaked not in rendered
+
+
+# --- 7. attribution: which permit a stored receipt belongs to --------------------------------
+
+
+ONEUPTIME = se.PERMITS[0]
+
+
+def test_oneuptime_permit_carries_its_cc_by_credit() -> None:
+    assert (ONEUPTIME.source_name, ONEUPTIME.source_url) == (
+        "OneUptime Blog",
+        "https://oneuptime.com/blog",
+    )
+    assert (ONEUPTIME.license_name, ONEUPTIME.license_url) == (
+        "Creative Commons Attribution 4.0 International",
+        "https://creativecommons.org/licenses/by/4.0/",
+    )
+    # The README wording is the evidence boundary: the public credit says so.
+    assert ONEUPTIME.license_note == "as stated by the blog repository's README"
+    assert ONEUPTIME.credit == {
+        "source_name": "OneUptime Blog",
+        "source_url": "https://oneuptime.com/blog",
+        "license_name": "Creative Commons Attribution 4.0 International",
+        "license_url": "https://creativecommons.org/licenses/by/4.0/",
+        "license_note": "as stated by the blog repository's README",
+    }
+    assert "license_note" not in PERMIT.credit  # only present when the evidence needs it
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://oneuptime.com/blog/the-day-the-ping-died",
+        "https://oneuptime.com/blog/rss.xml",  # the feed document itself is under /blog/
+        "https://oneuptime.com/blog/post?x=1#frag",
+        "http://oneuptime.com/blog/post",  # scheme is not part of the match
+        "https://oneuptime.com:8443/blog/post",
+    ],
+)
+def test_feed_attribution_matches_inside_the_feed_site(url: str) -> None:
+    assert se.feed_attribution(url) is ONEUPTIME
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://oneuptime.com/changelog/x",  # same host, outside the feed's directory
+        "https://oneuptime.com/blogg/post",  # a lookalike directory
+        "https://oneuptime.com/blog",  # the directory path itself does not start /blog/
+        "https://oneuptime.com",  # no path
+        "https://status.oneuptime.com/blog/x",  # a subdomain is not the feed host
+        "https://oneuptime.com.evil.test/blog/x",  # a lookalike host
+        "https://oneuptime.com./blog/x",  # a trailing dot is a different host
+        "https://oneuptime.com/blog/../changelog/x",  # resolves to /changelog/x
+        "https://oneuptime.com/blog/sub/../../changelog/x",  # resolves to /changelog/x
+        "https://oneuptime.com/blog/%2e%2e/changelog/x",  # encoded dot segments
+        "https://evil.test\\@oneuptime.com/blog/x",  # a backslash hides the real host
+        "https://user@oneuptime.com/blog/x",  # userinfo is never part of the host
+        "https://user:pw@oneuptime.com/blog/x",
+        "https://oneuptime.com@evil.test/blog/x",
+        "ftp://oneuptime.com/blog/x",  # not http(s)
+        "oneuptime.com/blog/x",  # no scheme
+        "//oneuptime.com/blog/x",  # scheme-relative, no scheme
+        "",
+        None,
+        42,
+        "not a url",
+        "http://[::1",
+    ],
+)
+def test_feed_attribution_refuses_everything_off_site(url: object) -> None:
+    assert se.feed_attribution(url) is None
+
+
+def test_feed_attribution_matches_the_given_permits_only() -> None:
+    url = FEED.rsplit("/", 1)[0] + "/post-1"  # https://quillstone.example/blog/post-1
+    assert se.feed_attribution(url, permits=(PERMIT,)) is PERMIT
+    assert se.feed_attribution(url) is None  # the real PERMITS holds OneUptime only
+    assert se.feed_attribution(url, permits=()) is None
+
+
+def test_feed_attribution_resolves_dot_segments_before_matching() -> None:
+    for url in (
+        "https://oneuptime.com/x/../blog/post",  # resolves to /blog/post
+        "https://oneuptime.com/blog/./post",  # resolves to /blog/post
+        "https://oneuptime.com/blog//nested/../post",  # resolves to /blog//post
+    ):
+        assert se.feed_attribution(url) is ONEUPTIME, url
+
+
+def test_feed_attribution_credits_a_row_by_its_recorded_feed_origin() -> None:
+    """``payload.query`` is where the collector says the row came from; the link may
+    point anywhere, so origin outranks the receipt URL."""
+    payload = {"query": FEED}
+    assert (
+        se.feed_attribution("https://status.example/post-1", payload, permits=(PERMIT,)) is PERMIT
+    )
+    off_blog = {"query": ONEUPTIME.feed_url}
+    assert se.feed_attribution("https://status.oneuptime.com/x", off_blog) is ONEUPTIME
+    assert se.feed_attribution("https://oneuptime.com/changelog/x", off_blog) is ONEUPTIME
+
+
+def test_a_known_other_origin_earns_no_credit_even_under_a_permitted_path() -> None:
+    """A stored ``query`` that names another feed is the row's origin: the URL's path
+    cannot rescue it (an uncredited row must never look attributed)."""
+    for query in (
+        "https://news.google.com/rss/search?q=x",
+        FEED,  # a real feed, just not a permitted one
+    ):
+        assert se.feed_attribution("https://oneuptime.com/blog/x", {"query": query}) is None
+    # A missing or unusable query is no origin at all: the URL decides as before.
+    for query in (42, "", None):
+        assert se.feed_attribution("https://oneuptime.com/blog/x", {"query": query}) is ONEUPTIME
+        assert se.feed_attribution("https://oneuptime.com/changelog/x", {"query": query}) is None
+
+
+def test_a_feed_at_the_host_root_credits_only_rows_recorded_from_it() -> None:
+    """A feed at the host root has no directory to match under: URL matching earns
+    nothing, so the permit can never label a whole site. A row recorded as coming
+    from that feed (``payload.query``) is still credited, wherever its link points."""
+    permit = FeedPermit(
+        OTHER_FEED,  # https://brightloom.example/feed: directory "/"
+        "docs/sources/permits/brightloom.md",
+        date(2026, 11, 17),
+        **OTHER_ATTRIBUTION,
+    )
+    assert se.feed_attribution("https://brightloom.example/a/b/c", permits=(permit,)) is None
+    assert (
+        se.feed_attribution(
+            "https://brightloom.example/a/b/c", {"query": OTHER_FEED}, permits=(permit,)
+        )
+        is permit
+    )
+    assert se.feed_attribution("https://elsewhere.example/x", {"query": OTHER_FEED}) is None

@@ -38,7 +38,7 @@ lazily (nothing connects at import).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from http import HTTPStatus
 from typing import Annotated, Any
@@ -74,6 +74,7 @@ from tell.collectors.base import parse_iso, utcnow
 from tell.db import SessionLocal, get_engine
 from tell.discovery import registrable_domain
 from tell.models import ApiKey, Company, EventRow, Feedback, Signal, Watchlist, WatchlistItem
+from tell.ops.source_eligibility import feed_attribution
 from tell.publish.health import compute_health
 from tell.publish.json_api import (
     apportion_tenths,
@@ -300,6 +301,9 @@ def _contribution_entries(
             summary=item["summary"],
             url=item["url"],
         )
+        permit = feed_attribution(item.get("url"), item)
+        if permit is not None:
+            fields["attribution"] = permit.credit
         entries.append(ContributionOut(**fields))
     return entries
 
@@ -415,7 +419,12 @@ def in_market(
     )
 
 
-@router.get("/v1/companies/{domain}/events", response_model=EventsOut, tags=["companies"])
+@router.get(
+    "/v1/companies/{domain}/events",
+    response_model=EventsOut,
+    response_model_exclude_unset=True,
+    tags=["companies"],
+)
 def company_events(
     *,
     session: SessionDep,
@@ -436,19 +445,29 @@ def company_events(
     if wanted:
         stmt = stmt.where(EventRow.type.in_(wanted))
     stmt = stmt.order_by(EventRow.occurred_at.desc(), EventRow.event_id).limit(limit)
-    events = [
-        EventOut(
-            event_id=row.event_id,
-            source=row.source,
-            type=row.type,
-            occurred_at=row.occurred_at,
-            observed_at=row.observed_at,
-            magnitude=float(row.magnitude),
-            url=row.url,
-            payload=dict(row.payload or {}),
+    events: list[EventOut] = []
+    for row in session.scalars(stmt):
+        payload = dict(row.payload or {})
+        fields: dict[str, Any] = {
+            "event_id": row.event_id,
+            "source": row.source,
+            "type": row.type,
+            "occurred_at": row.occurred_at,
+            "observed_at": row.observed_at,
+            "magnitude": float(row.magnitude),
+            "url": row.url,
+            "payload": payload,
+        }
+        # A crossing event's own url mirrors its top contribution's; that row's
+        # recorded query is the link's true origin.
+        top = payload.get("top_contributions")
+        origin = (
+            top[0] if isinstance(top, list) and top and isinstance(top[0], Mapping) else payload
         )
-        for row in session.scalars(stmt)
-    ]
+        permit = feed_attribution(row.url, origin)
+        if permit is not None:
+            fields["attribution"] = permit.credit
+        events.append(EventOut(**fields))
     return EventsOut(domain=company.domain, since=since, types=wanted, events=events)
 
 

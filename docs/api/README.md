@@ -51,6 +51,7 @@ report". An opted-out company is also absent from `weekly/latest.json`,
 | `heat` | 0-100 percentile of the score within a watchlist. Present only inside `api/v0/watchlists/{slug}.json`. |
 | `contributions[]` | One per signal with a positive decayed contribution, largest first. Values are rounded to one decimal so that they add up to `score` exactly. Every entry has a receipt `url`. |
 | `contributions[].postings` | For `hiring_velocity`: the counted postings (title, posted date, URL). |
+| `contributions[].attribution` | The credit a permitted feed's licence requires beside its headline: `source_name`, `source_url`, `license_name`, `license_url`, plus `license_note` when the permit's evidence needs a qualifier (for the OneUptime blog: `OneUptime Blog`, `https://oneuptime.com/blog`, `Creative Commons Attribution 4.0 International`, `https://creativecommons.org/licenses/by/4.0/`, `as stated by the blog repository's README`). Present only on rows the permit matcher credits: the row's recorded feed `query` first, else a receipt `url` under the feed's host and directory. The same object may appear on `why_not_higher[]` rows. |
 | `open_postings` | Open postings on the company's job boards. |
 | `long_open_roles` | Open postings older than 90 days (weighted 0.25; over 180 days, 0). |
 | `sources.ats` | `vendor:identifier` of the active board, or `no_board` (including unsupported vendors such as Workday). |

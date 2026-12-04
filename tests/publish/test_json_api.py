@@ -35,7 +35,7 @@ from tell.publish.json_api import (
     validate_weekly_json,
 )
 from tell.publish.opt_out import opt_out_link
-from tell.publish.site import environment, page_context
+from tell.publish.site import _bars, _movers, environment, page_context
 from tell.signals.scoring import build_signals, score_companies, score_instant
 from tests.publish import scenario as sc
 
@@ -347,3 +347,169 @@ def test_company_json_through_a_watchlist_with_a_decayed_signal(db_session: Sess
         db_session, company, profile, sc.AS_OF, watchlist, sha=None, batch=batch
     )
     assert batched == obj
+
+
+ONEUPTIME_FEED = "https://oneuptime.com/blog/rss.xml"
+ONEUPTIME_ATTRIBUTION = {
+    "source_name": "OneUptime Blog",
+    "source_url": "https://oneuptime.com/blog",
+    "license_name": "Creative Commons Attribution 4.0 International",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "license_note": "as stated by the blog repository's README",
+}
+"""The credit the permit (``docs/sources/oneuptime-blog-feed.md``) obliges outputs to show."""
+
+
+@pytest.mark.db
+def test_permitted_feed_receipts_carry_attribution_and_the_page_credits_them(
+    db_session: Session,
+) -> None:
+    """CC BY: a receipt from the OneUptime feed carries the credit; others carry none."""
+    profile = sc.profiles()["default"]
+    company = Company(domain="permitted.example", name="Permitted Co")
+    db_session.add(company)
+    db_session.flush()
+    recent, stale = sc.NOW - timedelta(days=3), sc.NOW - timedelta(days=190)
+    write_events(
+        db_session,
+        [
+            Event(
+                source="news",
+                type="news_launch",
+                external_id="oneuptime-post",
+                version="1",
+                occurred_at=recent,
+                observed_at=recent,
+                url="https://oneuptime.com/blog/synthetic-postmortem",
+                payload={"title": "Synthetic postmortem", "query": ONEUPTIME_FEED},
+                run_id="r",
+                company_id=company.id,
+            ),
+            Event(
+                source="news",
+                type="news_expansion",
+                external_id="offsite-post",
+                version="1",
+                occurred_at=recent,
+                observed_at=recent,
+                url="https://news.example/offsite",
+                payload={
+                    "title": "Synthetic expansion elsewhere",
+                    "query": "https://news.google.com/rss/search?q=permitted",
+                },
+                run_id="r",
+                company_id=company.id,
+            ),
+            # A /blog/ link collected under another feed's query: its origin is known
+            # and it is not the permit, so it earns no credit.
+            Event(
+                source="news",
+                type="news_leadership",
+                external_id="impostor-post",
+                version="1",
+                occurred_at=recent,
+                observed_at=recent,
+                url="https://oneuptime.com/blog/synthetic-impostor",
+                payload={
+                    "title": "Synthetic impostor post",
+                    "query": "https://otherfeed.example/rss.xml",
+                },
+                run_id="r",
+                company_id=company.id,
+            ),
+            # Recorded from the permitted feed but linking off /blog/: the origin
+            # decides, so the credit follows the row wherever its link points.
+            Event(
+                source="news",
+                type="news_launch",
+                external_id="oneuptime-decayed",
+                version="1",
+                occurred_at=stale,
+                observed_at=stale,
+                url="https://status.oneuptime.com/synthetic-old-post",
+                payload={"title": "Synthetic old post", "query": ONEUPTIME_FEED},
+                run_id="r",
+                company_id=company.id,
+            ),
+        ],
+    )
+    build_signals(db_session, now=sc.NOW, profile=profile)
+    (result,) = score_companies(db_session, profile, sc.AS_OF, [company.id], write=False)
+    obj = build_company_json(db_session, company, profile, sc.AS_OF, sha=None, result=result)
+    validate_company_json(obj)
+    by_type = {c["type"]: c for c in obj["contributions"]}
+    assert by_type["launch"]["attribution"] == ONEUPTIME_ATTRIBUTION
+    assert "attribution" not in by_type["expansion"]
+    assert "attribution" not in by_type["leadership"]
+    (decayed,) = obj["why_not_higher"]
+    assert decayed["attribution"] == ONEUPTIME_ATTRIBUTION
+    html = (
+        environment()
+        .get_template("company.html")
+        .render(
+            **page_context(sc.AS_OF, None, "2026-W41", "../"),
+            c=obj,
+            heats=[],
+            bars=_bars(obj, result),
+            long_open=[],
+            feedback="https://forms.example/feedback",
+            opt_out=opt_out_link(obj["domain"]),
+        )
+    )
+    credit = (
+        'Source: <a href="https://oneuptime.com/blog">OneUptime Blog</a> '
+        '(<a href="https://creativecommons.org/licenses/by/4.0/">'
+        "Creative Commons Attribution 4.0 International</a>, "
+        "as stated by the blog repository&#39;s README)"
+    )
+    assert credit in html
+    assert html.count("Source:") == 2  # the matched receipt and the matched decayed row
+    assert "news.example" in html  # the unmatched receipt is there, just without a credit
+    assert "synthetic-impostor" in html  # a /blog/ link from another feed: still no credit
+    assert "endors" not in html.lower()  # nothing reads as endorsement
+
+
+@pytest.mark.db
+def test_the_home_page_movers_credit_a_permitted_top_signal(db_session: Session) -> None:
+    """The movers' "Top signal" cell shows the credit when the top receipt is permitted."""
+    profile = sc.profiles()["default"]
+    company = Company(domain="mover.example", name="Mover Co")
+    db_session.add(company)
+    db_session.flush()
+    recent = sc.NOW - timedelta(days=1)
+    write_events(
+        db_session,
+        [
+            Event(
+                source="news",
+                type="news_launch",
+                external_id="mover-post",
+                version="1",
+                occurred_at=recent,
+                observed_at=recent,
+                url="https://oneuptime.com/blog/synthetic-launch",
+                payload={"title": "Synthetic launch", "query": ONEUPTIME_FEED},
+                run_id="r",
+                company_id=company.id,
+            ),
+        ],
+    )
+    build_signals(db_session, now=sc.NOW, profile=profile)
+    (result,) = score_companies(db_session, profile, sc.AS_OF, [company.id], write=False)
+    (mover,) = _movers(db_session, profile, sc.AS_OF, {company.id: company}, {company.id: result})
+    assert mover["top_attribution"] == ONEUPTIME_ATTRIBUTION
+    html = (
+        environment()
+        .get_template("index.html")
+        .render(
+            **page_context(sc.AS_OF, None, "2026-W41", ""),
+            profile=profile.name,
+            movers=[mover, {**mover, "domain": "plain.example", "top_attribution": None}],
+            weekly={"top_hiring": [], "top_funding": []},
+            excerpt=3,
+            methods=[{"title": "Scoring", "url": "https://repo.example/scoring"}],
+        )
+    )
+    assert html.count("Source:") == 1  # only the permitted mover's cell
+    assert "as stated by the blog repository&#39;s README" in html
+    assert "plain.example" in html

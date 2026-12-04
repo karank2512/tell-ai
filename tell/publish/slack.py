@@ -52,6 +52,7 @@ from tell.collectors.base import finish_run, start_run
 from tell.config import get_settings
 from tell.http import fetch
 from tell.models import Company, EventRow, Run, Score, Signal, Watchlist, WatchlistItem
+from tell.ops.source_eligibility import feed_attribution
 from tell.publish.health import compute_health
 from tell.publish.json_api import intake_link, round_half_up
 from tell.publish.weekly import IsoWeek
@@ -142,19 +143,40 @@ def why_now(contributions: Sequence[Mapping[str, Any]]) -> str:
     return "Why now: " + " and ".join(summaries) + "."
 
 
+def _credit(item: Mapping[str, Any]) -> str:
+    """The ``Source:`` suffix a permitted feed's licence obliges a receipt bullet to carry.
+
+    Empty for any receipt :func:`feed_attribution` does not match: nothing
+    uncredited ever looks attributed.
+    """
+    permit = feed_attribution(item.get("url"), item)
+    if permit is None:
+        return ""
+    credit = permit.credit
+    note = f", {credit['license_note']}" if credit.get("license_note") else ""
+    return (
+        f" - Source: {link(credit['source_url'], credit['source_name'])}"
+        f" ({link(credit['license_url'], credit['license_name'])}{note})"
+    )
+
+
 def receipt_section(
     head: str, contributions: Sequence[Mapping[str, Any]], tail: Sequence[str] = ()
 ) -> dict[str, Any]:
     """One mrkdwn section: ``head``, a receipt bullet per contribution, then ``tail`` lines.
 
-    ``head`` and ``tail`` are already escaped. Bullets stop with ``• …`` before the text
-    would pass :data:`SECTION_LIMIT`; the tail lines are always kept.
+    ``head`` and ``tail`` are already escaped. A bullet whose receipt a feed
+    permit covers also names the source and links its licence (the ``Why now``
+    line only restates those same credited headlines). Bullets stop with an
+    ellipsis bullet before the text would pass :data:`SECTION_LIMIT`; the tail
+    lines are always kept.
     """
     lines = [head]
     budget = SECTION_LIMIT - len(head) - sum(len(t) + 1 for t in tail) - 1
     for item in contributions:
         summary = str(item.get("summary") or item.get("signal_type") or "signal")
         bullet = f"• {link(str(item['url']), summary)}"
+        bullet += _credit(item)
         if len(bullet) + 1 > budget:
             lines.append("• …")
             break

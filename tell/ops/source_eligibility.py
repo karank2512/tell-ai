@@ -1,9 +1,11 @@
-"""Source eligibility: a pure, unwired CANDIDATE for the news source exclusion.
+"""Source eligibility: the news source exclusion, permits, retention and attribution.
 
-Review candidate only (``docs/review/source-exclusion-retention-design.md``). Nothing in
-``tell`` imports this module yet: no collector, scorer, publisher or prune path calls it.
-It reads nothing, writes nothing and opens no connection; every function here takes plain
-values and returns a decision.
+Review candidate (``docs/review/source-exclusion-retention-design.md``). Two pieces are
+wired: the news collector reads :func:`news_fetch_plan` (what a run may fetch) and the
+publisher reads :func:`feed_attribution` (the credit a permitted feed's licence is owed
+beside a stored receipt). The exclusion and retention functions are still unwired: no
+scorer or prune path calls them. The module reads nothing, writes nothing and opens no
+connection; every function here takes plain values and returns a decision.
 
 It keeps four concerns apart:
 
@@ -29,7 +31,8 @@ used: it is the feed's own text, not provenance.
 Permission is separate from provenance. Google News is excluded whatever the permits
 say; changing that needs a reviewed code change, not a setting. A company feed is
 eligible only when a :class:`FeedPermit` for its exact feed URL is in :data:`PERMITS`, a
-code constant that is empty. No environment variable or config file is read.
+code constant (one entry today: the OneUptime blog feed). No environment variable or
+config file is read.
 """
 
 from __future__ import annotations
@@ -42,7 +45,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Any, Final
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 __all__ = [
     "INDEPENDENT_SOURCES",
@@ -62,6 +65,7 @@ __all__ = [
     "classify_crossing",
     "classify_event",
     "eligible_signal_ids",
+    "feed_attribution",
     "news_coverage",
     "news_fetch_plan",
 ]
@@ -133,11 +137,36 @@ class FeedPermit:
 
     ``evidence_ref`` is a repo-relative path under ``docs/`` to the reviewed evidence. A
     URL is refused, so a permit can never carry a credential or point at unreviewed text.
+
+    The last five fields are the credit the feed's licence obliges a surface to show
+    beside a stored headline or link: the source's public name and site, the licence's
+    name and URL, and ``license_note``, an optional qualifier that keeps the public
+    credit line inside what the evidence proves (empty when none is needed)
+    (:func:`feed_attribution` finds the permit for a receipt; :attr:`credit` is the
+    object surfaces emit).
     """
 
     feed_url: str
     evidence_ref: str
     recorded_on: date
+    source_name: str
+    source_url: str
+    license_name: str
+    license_url: str
+    license_note: str = ""
+
+    @property
+    def credit(self) -> dict[str, str]:
+        """The ``attribution`` object surfaces emit for a matched receipt."""
+        out = {
+            "source_name": self.source_name,
+            "source_url": self.source_url,
+            "license_name": self.license_name,
+            "license_url": self.license_url,
+        }
+        if self.license_note:
+            out["license_note"] = self.license_note
+        return out
 
     def __post_init__(self) -> None:
         host = _host(self.feed_url)
@@ -152,6 +181,19 @@ class FeedPermit:
         if not ref.startswith("docs/") or "://" in ref or ".." in ref.split("/"):
             msg = "evidence_ref must be a repo-relative path under docs/"
             raise ValueError(msg)
+        if not self.source_name.strip() or not self.license_name.strip():
+            msg = "source_name and license_name must not be empty"
+            raise ValueError(msg)
+        for url_value in (self.source_url, self.license_url):
+            url_parts = urlsplit(url_value)
+            if (
+                url_parts.scheme != "https"
+                or _host(url_value) is None
+                or url_parts.username
+                or url_parts.password
+            ):
+                msg = "source_url and license_url must be https URLs with a host and no credentials"
+                raise ValueError(msg)
 
 
 # --- provenance -----------------------------------------------------------------------------
@@ -176,6 +218,11 @@ PERMITS: Final[tuple[FeedPermit, ...]] = (
         feed_url="https://oneuptime.com/blog/rss.xml",
         evidence_ref="docs/sources/oneuptime-blog-feed.md",
         recorded_on=date(2026, 12, 3),
+        source_name="OneUptime Blog",
+        source_url="https://oneuptime.com/blog",
+        license_name="Creative Commons Attribution 4.0 International",
+        license_url="https://creativecommons.org/licenses/by/4.0/",
+        license_note="as stated by the blog repository's README",
     ),
 )
 """Recorded feed permissions. One entry: the OneUptime blog, openly licensed (CC BY 4.0).
@@ -397,6 +444,85 @@ def news_coverage(permits: Sequence[FeedPermit] = PERMITS) -> tuple[NewsCoverage
     if not permits:
         return NewsCoverage.UNAVAILABLE, "google_news_excluded;no_company_feed_permits"
     return NewsCoverage.PARTIAL, "google_news_excluded;company_feeds_permitted_only"
+
+
+# --- attribution ------------------------------------------------------------------------------
+
+
+def _normalized_path(path: str) -> str:
+    """``path`` with dot segments resolved the way a browser resolves them.
+
+    Each ``/``-separated segment that is ``.`` or ``..`` (also percent-encoded,
+    like ``%2e``) is applied before the result is compared to a permit's
+    directory, so ``/blog/../changelog/x`` is seen as ``/changelog/x``.
+    """
+    if "." not in path and "%" not in path:
+        return path
+    out: list[str] = []
+    for segment in path.split("/"):
+        decoded = unquote(segment)
+        if decoded == "..":
+            if out:
+                out.pop()
+        elif decoded != ".":
+            out.append(segment)
+    return "/".join(out)
+
+
+def feed_attribution(
+    url: object,
+    payload: Mapping[str, Any] | None = None,
+    *,
+    permits: Sequence[FeedPermit] = PERMITS,
+) -> FeedPermit | None:
+    """The permit a stored news receipt belongs to, or ``None`` when none matches.
+
+    Two signals decide, feed origin first where the row carries it. ``payload`` is
+    the row's event payload, or any mapping that may hold ``query`` (the request
+    URL the collector recorded): when ``query`` is a permit's exact ``feed_url``
+    the row came from that feed, so it is credited wherever its link points; a
+    stored ``query`` that names no permitted feed earns nothing, even when the
+    link sits under a permitted path. Without a usable ``query`` the match falls
+    back to the receipt URL, deliberately narrow: ``url`` must be an http(s) URL
+    with no credentials and no backslashes, whose host is the permit feed's
+    exact host (``oneuptime.com`` matches; ``sub.oneuptime.com`` and
+    ``oneuptime.com.evil.test`` do not) and whose path, dot segments resolved
+    (``/blog/../changelog/x`` resolves to ``/changelog/x``), sits under the
+    feed's own directory (``/blog/`` for a feed at ``/blog/rss.xml``, so a post
+    at ``/blog/<slug>`` and the feed document itself match, while a page
+    elsewhere on the host does not). A feed at the host root has no directory
+    to match under: only its own ``query`` earns the credit, so a permit can
+    never label a whole site. Anything unparseable, schemeless or off-site
+    returns ``None``: the credit is never inferred from a title or a label.
+    """
+    if not isinstance(url, str) or not url or "\\" in url:
+        return None
+    if isinstance(payload, Mapping):
+        query = payload.get("query")
+        if isinstance(query, str) and query:
+            # the row's origin is known: it earns the matching permit or nothing
+            return next((p for p in permits if query == p.feed_url), None)
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    if (
+        parts.scheme not in ("http", "https")
+        or parts.hostname is None
+        or parts.username is not None
+        or parts.password is not None
+    ):
+        return None
+    host = parts.hostname.lower()
+    path = _normalized_path(parts.path)
+    for permit in permits:
+        feed = urlsplit(permit.feed_url)
+        directory = feed.path.rsplit("/", 1)[0] + "/"
+        if directory == "/":
+            continue
+        if host == feed.hostname and path.startswith(directory):
+            return permit
+    return None
 
 
 # --- audit ----------------------------------------------------------------------------------

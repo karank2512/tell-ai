@@ -71,6 +71,7 @@ from sqlalchemy.orm import Session
 
 from tell.config import get_settings
 from tell.models import Company, Signal, Watchlist
+from tell.ops.source_eligibility import feed_attribution
 from tell.publish.health import Health, compute_health
 from tell.publish.json_api import (
     FILINGS_FILE,
@@ -324,6 +325,7 @@ def _bars(obj: Mapping[str, Any], result: ScoreResult) -> list[dict[str, Any]]:
                 "occurred_at": shown["occurred_at"],
                 "summary": shown["summary"],
                 "url": shown["url"],
+                "attribution": shown.get("attribution"),
                 "postings": shown.get("postings", []),
                 "useful": link("useful"),
                 "not_useful": link("not_useful"),
@@ -478,6 +480,7 @@ def _movers(
         if change <= 0:
             continue
         top = result.contributions[0] if result.contributions else None
+        permit = feed_attribution(top["url"], top) if top else None
         rows.append(
             {
                 "domain": companies[cid].domain,
@@ -486,6 +489,7 @@ def _movers(
                 "change": change,
                 "top_url": str(top["url"]) if top else "",
                 "top_summary": str(top["summary"]) if top else "",
+                "top_attribution": permit.credit if permit else None,
             }
         )
     rows.sort(key=lambda r: (-r["change"], r["domain"]))

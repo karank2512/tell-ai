@@ -19,6 +19,7 @@
     </div>
     <div class="bar"><span style="width: {{ b.width }}%"></span></div>
     <div class="receipt">{{ b.occurred_at }}: <a href="{{ b.url }}">{{ b.summary }}</a></div>
+    {% if b.attribution %}<div class="receipt muted">Source: <a href="{{ b.attribution.source_url }}">{{ b.attribution.source_name }}</a> (<a href="{{ b.attribution.license_url }}">{{ b.attribution.license_name }}</a>{% if b.attribution.license_note %}, {{ b.attribution.license_note }}{% endif %})</div>{% endif %}
     {% if b.postings %}
     <ul class="postings">
       {% for p in b.postings %}<li><a href="{{ p.url }}">{{ p.title }}</a> <span class="muted">posted {{ p.posted_at }}</span></li>{% endfor %}
@@ -42,7 +43,7 @@
 <h2>Why not higher</h2>
 {% if c.why_not_higher %}
 <ul class="decayed">
-{% for d in c.why_not_higher %}<li>{{ d.type }}{% if d.role_family is defined and d.role_family %} ({{ d.role_family }}){% endif %} decayed to zero on {{ d.decayed_at }}: <a href="{{ d.url }}">{{ d.summary }}</a></li>{% endfor %}
+{% for d in c.why_not_higher %}<li>{{ d.type }}{% if d.role_family is defined and d.role_family %} ({{ d.role_family }}){% endif %} decayed to zero on {{ d.decayed_at }}: <a href="{{ d.url }}">{{ d.summary }}</a>{% if d.attribution is defined and d.attribution %} <span class="muted">(Source: <a href="{{ d.attribution.source_url }}">{{ d.attribution.source_name }}</a>, <a href="{{ d.attribution.license_url }}">{{ d.attribution.license_name }}</a>{% if d.attribution.license_note %}, {{ d.attribution.license_note }}{% endif %})</span>{% endif %}</li>{% endfor %}
 </ul>
 {% else %}
 <p class="muted">No signal decayed to zero in the last 30 days.</p>

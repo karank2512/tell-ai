@@ -64,6 +64,7 @@ from tell.models import (
     Watchlist,
     WatchlistItem,
 )
+from tell.ops.source_eligibility import feed_attribution
 from tell.publish.health import Health
 from tell.publish.weekly import FilingsData, WeeklyData, velocity_postings
 from tell.signals.profiles import Profile, get_profile
@@ -708,6 +709,22 @@ def _day(value: Any) -> str:
     return parse_iso(str(value)).date().isoformat()
 
 
+def _feed_attribution(item: Mapping[str, Any]) -> dict[str, str] | None:
+    """The licence credit of a receipt from a permitted feed, else ``None``.
+
+    The receipt's licence (CC BY 4.0 for the OneUptime blog, the only permit, as
+    stated by the blog repository's README) obliges every surface that shows its
+    headline or link to name the source and link the licence
+    (``docs/sources/oneuptime-blog-feed.md``). Only a row
+    :func:`tell.ops.source_eligibility.feed_attribution` matches gets the object;
+    unmatched receipts carry no key, so nothing uncredited ever looks attributed.
+    """
+    permit = feed_attribution(item.get("url"), item)
+    if permit is None:
+        return None
+    return permit.credit
+
+
 def _velocity_payloads(session: Session, signal_ids: Sequence[int]) -> dict[int, dict[str, Any]]:
     out: dict[int, dict[str, Any]] = {}
     for chunk in _chunks(sorted(set(signal_ids))):
@@ -785,6 +802,9 @@ def build_company_json(
         entry["occurred_at"] = _day(item["occurred_at"])
         entry["summary"] = item["summary"]
         entry["url"] = item["url"]
+        attribution = _feed_attribution(item)
+        if attribution is not None:
+            entry["attribution"] = attribution
         if item["signal_type"] == HIRING_VELOCITY:
             found = velocity.get(int(item["signal_id"]))
             entry["postings"] = (
@@ -815,6 +835,9 @@ def build_company_json(
         entry["decayed_at"] = _day(row["expired_at"])
         entry["url"] = row["url"]
         entry["summary"] = row["summary"]
+        attribution = _feed_attribution(row)
+        if attribution is not None:
+            entry["attribution"] = attribution
         decayed.append(entry)
     out.update(
         {

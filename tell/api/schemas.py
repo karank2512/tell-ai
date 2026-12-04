@@ -2,8 +2,9 @@
 
 The company object is the static ``api/v0/companies/{domain}.json`` contract
 (``docs/api/company.schema.json``) field for field; optional fields (``heat``,
-``role_family``, ``postings``) are left out of a response when the static builder
-leaves them out, never sent as ``null``. Request bodies forbid unknown fields.
+``role_family``, ``attribution``, ``license_note``, ``postings``) are left out of
+a response when the static builder leaves them out, never sent as ``null``.
+Request bodies forbid unknown fields.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 __all__ = [
+    "AttributionOut",
     "CompanyOut",
     "ContributionOut",
     "DecayedOut",
@@ -72,6 +74,17 @@ class PostingOut(_Out):
     url: str
 
 
+class AttributionOut(_Out):
+    """The credit a permitted feed's licence obliges a surface to show (the
+    ``attribution`` object of ``docs/api/company.schema.json``)."""
+
+    source_name: str
+    source_url: str
+    license_name: str
+    license_url: str
+    license_note: str | None = None
+
+
 class ContributionOut(_Out):
     type: str
     role_family: str | None = None
@@ -79,6 +92,7 @@ class ContributionOut(_Out):
     occurred_at: str
     summary: str
     url: str
+    attribution: AttributionOut | None = None
     postings: list[PostingOut] | None = None
 
 
@@ -88,6 +102,7 @@ class DecayedOut(_Out):
     decayed_at: str
     url: str
     summary: str
+    attribution: AttributionOut | None = None
 
 
 class SourcesOut(_Out):
@@ -154,6 +169,7 @@ class EventOut(_Out):
     magnitude: float
     url: str
     payload: dict[str, Any]
+    attribution: AttributionOut | None = None
 
 
 class EventsOut(_Out):

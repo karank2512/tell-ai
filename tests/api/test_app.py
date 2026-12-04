@@ -668,6 +668,95 @@ def test_events_404_and_422(client: TestClient, world: World, key: str) -> None:
     _problem(client.get(f"/v1/companies/{ALPHA}/events?since=notadate", headers=_h(key)), 422)
 
 
+# --- feed attribution (CC BY) -------------------------------------------------------------------------
+
+
+def test_v1_routes_carry_the_feed_credit(
+    client: TestClient, engine: Engine, world: World, key: str
+) -> None:
+    """A OneUptime-feed receipt carries ``attribution`` on every v1 surface that shows
+    its headline or link; a row with no permit match keeps no key at all (never null)."""
+    feed = "https://oneuptime.com/blog/rss.xml"
+    with SessionLocal(bind=engine) as session:
+        company = Company(domain="oneuptimeco.example", name="Oneuptimeco")
+        session.add(company)
+        session.flush()
+        write_events(
+            session,
+            [
+                _event(
+                    company.id,
+                    source="news",
+                    type_="news_launch",
+                    external_id="oneuptime-launch",
+                    occurred=_at("2026-10-05"),
+                    url="https://oneuptime.com/blog/synthetic-launch",
+                    payload={"title": "Synthetic launch post", "query": feed},
+                ),
+                # Recorded from the feed but linking off it: the origin decides.
+                _event(
+                    company.id,
+                    source="news",
+                    type_="news_launch",
+                    external_id="oneuptime-old",
+                    occurred=_at("2026-03-29"),
+                    url="https://status.oneuptime.com/synthetic-old",
+                    payload={"title": "Synthetic old post", "query": feed},
+                ),
+                # A /blog/ link collected under another feed's query earns no credit.
+                _event(
+                    company.id,
+                    source="news",
+                    type_="news_leadership",
+                    external_id="other-feed-post",
+                    occurred=_at("2026-10-05"),
+                    url="https://oneuptime.com/blog/synthetic-impostor",
+                    payload={"title": "Impostor", "query": "https://otherfeed.example/rss"},
+                ),
+            ],
+        )
+        build_signals(session, now=NOW)
+        session.add(WatchlistItem(watchlist_id=world.pilot, company_id=company.id))
+        session.commit()
+    credit = {
+        "source_name": "OneUptime Blog",
+        "source_url": "https://oneuptime.com/blog",
+        "license_name": "Creative Commons Attribution 4.0 International",
+        "license_url": "https://creativecommons.org/licenses/by/4.0/",
+        "license_note": "as stated by the blog repository's README",
+    }
+    response = client.get("/v1/companies/oneuptimeco.example", headers=_h(key))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    validate_company_json(body)
+    contributions = {c["type"]: c for c in body["contributions"]}
+    assert contributions["launch"]["attribution"] == credit
+    assert "attribution" not in contributions["leadership"]
+    (decayed,) = body["why_not_higher"]
+    assert decayed["attribution"] == credit  # the origin match, not the off-site link
+
+    listed = _in_market(client, key, f"watchlist={world.pilot}&min_score=0")
+    found = next(c for c in listed["companies"] if c["domain"] == "oneuptimeco.example")
+    by_kind = {entry["type"]: entry for entry in found["top_contributions"]}
+    assert by_kind["launch"]["attribution"] == credit
+    assert "attribution" not in by_kind["leadership"]
+    for other in (
+        entry
+        for c in listed["companies"]
+        if c["domain"] != "oneuptimeco.example"
+        for entry in c["top_contributions"]
+    ):
+        assert "attribution" not in other
+
+    events = client.get("/v1/companies/oneuptimeco.example/events", headers=_h(key)).json()
+    by_title = {e["payload"]["title"]: e for e in events["events"]}
+    assert by_title["Synthetic launch post"]["attribution"] == credit
+    assert by_title["Synthetic old post"]["attribution"] == credit
+    assert "attribution" not in by_title["Impostor"]
+    alpha = client.get(f"/v1/companies/{ALPHA}/events", headers=_h(key)).json()
+    assert all("attribution" not in e for e in alpha["events"])
+
+
 # --- POST /v1/watchlists -----------------------------------------------------------------------------
 
 

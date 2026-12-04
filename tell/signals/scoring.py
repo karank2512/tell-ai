@@ -53,7 +53,10 @@ calendar ``as_of`` date is the end of that UTC day (:func:`score_instant`), so e
 event of the day counts. ``scores.contributions`` holds ``[{signal_id, signal_type,
 role_family, contribution, url, occurred_at, summary}]`` sorted by contribution,
 largest first; ``summary`` is a one-line receipt ("Form D: $18,000,000 offering,
-$5,000,000 sold", "4 new sales roles in 7 days vs 0.5 baseline", a headline).
+$5,000,000 sold", "4 new sales roles in 7 days vs 0.5 baseline", a headline). A
+news row also carries ``query`` (the feed or search URL it was collected under)
+when the event payload recorded one, so surfaces can match a feed permit on the
+row's origin, not only on its link.
 
 Size band
 ---------
@@ -747,7 +750,7 @@ def summarize(view: SignalView) -> str:
 
 
 def _contribution_dict(view: SignalView, value: float) -> dict[str, Any]:
-    return {
+    out: dict[str, Any] = {
         "signal_id": view.id,
         "signal_type": view.signal_type,
         "role_family": view.role_family,
@@ -756,6 +759,10 @@ def _contribution_dict(view: SignalView, value: float) -> dict[str, Any]:
         "occurred_at": iso_utc(view.occurred_at),
         "summary": summarize(view),
     }
+    query = view.payload.get("query")
+    if isinstance(query, str) and query:
+        out["query"] = query
+    return out
 
 
 # --- size band -----------------------------------------------------------------------------
@@ -1119,7 +1126,9 @@ def why_not_higher(
 
     A signal expires ``4 * half_life`` days after ``starts_at`` (the profile's half-life
     for its type). Those expiring in ``(t - 30d, t]`` are listed newest-expiry first as
-    ``{signal_id, signal_type, role_family, url, occurred_at, expired_at, summary}``.
+    ``{signal_id, signal_type, role_family, url, occurred_at, expired_at, summary}``;
+    a news row also carries ``query`` when its event payload recorded one, like a
+    live contribution (see the module docstring).
     """
     return why_not_higher_many(session, [company_id], profile, as_of)[company_id]
 
@@ -1141,20 +1150,19 @@ def why_not_higher_many(
                 EXPIRY_HALF_LIVES * profile.half_life_days[view.signal_type]
             )
             if window_start < expired_at <= t:
-                rows.append(
-                    (
-                        expired_at,
-                        {
-                            "signal_id": view.id,
-                            "signal_type": view.signal_type,
-                            "role_family": view.role_family,
-                            "url": view.url,
-                            "occurred_at": iso_utc(view.occurred_at),
-                            "expired_at": iso_utc(expired_at),
-                            "summary": summarize(view),
-                        },
-                    )
-                )
+                row: dict[str, Any] = {
+                    "signal_id": view.id,
+                    "signal_type": view.signal_type,
+                    "role_family": view.role_family,
+                    "url": view.url,
+                    "occurred_at": iso_utc(view.occurred_at),
+                    "expired_at": iso_utc(expired_at),
+                    "summary": summarize(view),
+                }
+                query = view.payload.get("query")
+                if isinstance(query, str) and query:
+                    row["query"] = query
+                rows.append((expired_at, row))
         rows.sort(key=lambda r: (r[0], r[1]["signal_id"]), reverse=True)
         out[company_id] = [row for _, row in rows]
     return out

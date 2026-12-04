@@ -611,6 +611,76 @@ def test_why_now_prompt_without_data(
     assert "could not be fetched" in run(srv.why_now_email("down.example"))
 
 
+# --- feed attribution (CC BY) ---------------------------------------------------------------------
+
+
+ATTRIBUTED = {
+    "type": "launch",
+    "contribution": 1.5,
+    "occurred_at": "2026-10-05",
+    "summary": "Synthetic postmortem",
+    "url": "https://oneuptime.com/blog/synthetic-postmortem",
+    "attribution": {
+        "source_name": "OneUptime Blog",
+        "source_url": "https://oneuptime.com/blog",
+        "license_name": "Creative Commons Attribution 4.0 International",
+        "license_url": "https://creativecommons.org/licenses/by/4.0/",
+        "license_note": "as stated by the blog repository's README",
+    },
+}
+"""A contribution whose receipt a permitted feed covers (``docs/sources/oneuptime-blog-feed.md``)."""
+PLAIN = {
+    "type": "expansion",
+    "contribution": 1.0,
+    "occurred_at": "2026-10-04",
+    "summary": "Synthetic expansion elsewhere",
+    "url": "https://news.example/synthetic",
+}
+
+
+def _credited_company() -> dict[str, Any]:
+    return {
+        "domain": "co.example",
+        "name": "Co",
+        "as_of": "2026-10-06",
+        "score": 2.5,
+        "profile": "default",
+        "contributions": [ATTRIBUTED, PLAIN],
+    }
+
+
+def test_in_market_and_events_keep_the_feed_credit() -> None:
+    """``attribution`` travels with the headline: it must survive ``_brief``."""
+    watchlist = {
+        "slug": "pilot",
+        "name": "Pilot",
+        "profile": "default",
+        "as_of": "2026-10-06",
+        "companies": [_credited_company()],
+    }
+    (row,) = srv.select_in_market(watchlist, min_score=0)
+    first, second = row["top_contributions"]
+    assert first["attribution"] == ATTRIBUTED["attribution"]
+    assert "attribution" not in second
+    events, truncated = srv.derive_events(_credited_company())
+    assert not truncated
+    assert events[0]["attribution"] == ATTRIBUTED["attribution"]
+    assert "attribution" not in events[1]
+
+
+def test_why_now_prompt_credits_the_named_source() -> None:
+    """The receipt line carries the source credit into the prompt."""
+    text = srv.why_now_text("co.example", _credited_company())
+    assert "source: OneUptime Blog <https://oneuptime.com/blog>" in text
+    assert (
+        "Creative Commons Attribution 4.0 International, as stated by the blog repository's README"
+    ) in text
+    assert "<https://creativecommons.org/licenses/by/4.0/>" in text
+    assert "credit that source" in text
+    no_credit = srv.why_now_text("co.example", _credited_company() | {"contributions": [PLAIN]})
+    assert "source:" not in no_credit
+
+
 # --- the server object --------------------------------------------------------------------------
 
 

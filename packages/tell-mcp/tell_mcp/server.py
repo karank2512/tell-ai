@@ -133,8 +133,12 @@ def _contributions(company: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 def _brief(contribution: Mapping[str, Any]) -> dict[str, Any]:
-    """A contribution without its postings: what ``in_market`` shows per account."""
-    keys = ("type", "role_family", "contribution", "occurred_at", "summary", "url")
+    """A contribution without its postings: what ``in_market`` shows per account.
+
+    ``attribution`` (the feed licence credit, present only on permitted-feed
+    receipts) is kept: a surface that shows the headline or link owes it.
+    """
+    keys = ("type", "role_family", "contribution", "occurred_at", "summary", "url", "attribution")
     return {key: contribution[key] for key in keys if key in contribution}
 
 
@@ -517,10 +521,20 @@ async def coverage(domains: list[str]) -> list[dict[str, Any]]:
 
 def _receipt_line(index: int, c: Mapping[str, Any]) -> str:
     family = f" ({c['role_family']})" if c.get("role_family") else ""
-    return (
+    line = (
         f"{index}. {c.get('type')}{family}, {c.get('occurred_at')}, contribution "
         f"{c.get('contribution')}: {c.get('summary')}\n   receipt: {c.get('url')}"
     )
+    attribution = c.get("attribution")
+    if isinstance(attribution, Mapping):
+        note = attribution.get("license_note")
+        line += (
+            f"\n   source: {attribution.get('source_name')}"
+            f" <{attribution.get('source_url')}>"
+            f" ({attribution.get('license_name')}{f', {note}' if note else ''})"
+            f" <{attribution.get('license_url')}>"
+        )
+    return line
 
 
 def why_now_text(domain: str, company: Mapping[str, Any] | None) -> str:
@@ -543,7 +557,8 @@ def why_now_text(domain: str, company: Mapping[str, Any] | None) -> str:
         f"Write the 'why now' for an outreach email to {name} ({domain}): exactly two "
         f"sentences, built only from the top {len(top)} tell signal(s) below. Each sentence "
         "states one signal in plain words with its date and ends with its receipt URL in "
-        "parentheses. No claims beyond the receipts, no superlatives, no guesses about intent.\n\n"
+        "parentheses. Where a receipt names a source, credit that source in the sentence. "
+        "No claims beyond the receipts, no superlatives, no guesses about intent.\n\n"
         f"Data as of {company.get('as_of')} (score {company.get('score')}, profile "
         f"{company.get('profile')}):\n{lines}\n\n"
         "After the two sentences, list the receipt URLs you cited under 'Receipts:'."

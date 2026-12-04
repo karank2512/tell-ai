@@ -25,6 +25,7 @@ from tell.publish.slack import (
     crossed_accounts,
     new_signals_count,
     news_coverage,
+    receipt_section,
     send_digests,
     should_send_now,
 )
@@ -149,6 +150,49 @@ def test_long_contribution_lists_stay_under_the_section_limit() -> None:
     lone = CrossedAccount(name="Q", domain="q.example", score=6.0, contributions=[])
     blocks = build_digest_blocks("L", date(2026, 10, 6), [lone], 1, 1.0, BASE, [])
     assert "Why now: the score crossed the alert threshold." in json.dumps(blocks)
+
+
+def test_receipt_section_credits_a_permitted_feed_receipt() -> None:
+    """A bullet whose receipt a feed permit covers names the source and links its licence."""
+    lines = receipt_section(
+        "*Co* (co.example), score 7.5",
+        [
+            {
+                "signal_type": "launch",
+                "contribution": 1.5,
+                "summary": "Synthetic postmortem",
+                "url": "https://status.oneuptime.com/post-1",
+                "query": "https://oneuptime.com/blog/rss.xml",
+            },
+            {
+                "signal_type": "launch",
+                "contribution": 1.0,
+                "summary": "Synthetic /blog/ post collected under another feed",
+                "url": "https://oneuptime.com/blog/impostor",
+                "query": "https://otherfeed.example/rss.xml",
+            },
+            {
+                "signal_type": "funding",
+                "contribution": 5.0,
+                "summary": "Form D: $18,000,000 offering",
+                "url": "https://www.sec.gov/1/",
+            },
+        ],
+    )["text"]["text"].splitlines()
+    credit = (
+        " - Source: <https://oneuptime.com/blog|OneUptime Blog> "
+        "(<https://creativecommons.org/licenses/by/4.0/|Creative Commons Attribution 4.0 "
+        "International>, as stated by the blog repository's README)"
+    )
+    assert lines[0] == "*Co* (co.example), score 7.5"
+    # The origin (payload.query) decides, so the credit follows the row even off-site.
+    assert lines[1] == (
+        chr(0x2022) + " <https://status.oneuptime.com/post-1|Synthetic postmortem>" + credit
+    )
+    # A /blog/ link collected under another feed's query earns no credit.
+    assert "Source:" not in lines[2]
+    assert "Source:" not in lines[3]
+    json.dumps(lines)  # still serialisable
 
 
 # --- timing ----------------------------------------------------------------------------------------

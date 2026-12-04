@@ -78,6 +78,19 @@
       "type": "string",
       "enum": ["hiring_velocity", "funding", "leadership", "launch", "expansion", "tech_adoption"]
     },
+    "attribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_name", "source_url", "license_name", "license_url"],
+      "description": "The credit a permitted feed's licence (CC BY 4.0 for the OneUptime blog, as stated by the blog repository's README) requires beside a stored headline or link: the source's name and site, the licence's name and URL, and an optional `license_note` qualifier. Present only on rows the permit matcher credits (the row's recorded feed `query` first, else its receipt `url` under the feed's host and directory); absent everywhere else, so nothing uncredited looks attributed.",
+      "properties": {
+        "source_name": {"type": "string", "minLength": 1, "description": "e.g. `OneUptime Blog`."},
+        "source_url": {"$ref": "#/$defs/url"},
+        "license_name": {"type": "string", "minLength": 1, "description": "e.g. `Creative Commons Attribution 4.0 International`."},
+        "license_url": {"$ref": "#/$defs/url"},
+        "license_note": {"type": "string", "minLength": 1, "description": "A qualifier keeping the credit inside what the permit evidence proves (e.g. `as stated by the blog repository's README`); absent when none is needed."}
+      }
+    },
     "contribution": {
       "type": "object",
       "additionalProperties": false,
@@ -89,6 +102,7 @@
         "occurred_at": {"$ref": "#/$defs/date"},
         "summary": {"type": "string", "minLength": 1},
         "url": {"$ref": "#/$defs/url"},
+        "attribution": {"$ref": "#/$defs/attribution"},
         "postings": {
           "type": "array",
           "description": "The counted postings behind a hiring_velocity contribution.",
@@ -114,7 +128,8 @@
         "role_family": {"type": "string", "minLength": 1},
         "decayed_at": {"$ref": "#/$defs/date"},
         "url": {"$ref": "#/$defs/url"},
-        "summary": {"type": "string", "minLength": 1}
+        "summary": {"type": "string", "minLength": 1},
+        "attribution": {"$ref": "#/$defs/attribution"}
       }
     }
   }
