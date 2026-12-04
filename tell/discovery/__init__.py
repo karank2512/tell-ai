@@ -145,9 +145,20 @@ def registrable_domain(value: str) -> str | None:
     return result.top_domain_under_public_suffix
 
 
+RESERVED_TLDS: frozenset[str] = frozenset({"example", "test", "invalid", "localhost"})
+"""Top-level names reserved by RFC 2606 / RFC 6761 that no public domain can use.
+
+They are not on the public suffix list, so ``tldextract`` reads ``acme.example`` as the
+label ``example``. :func:`domain_label` treats them as a suffix so synthetic test data
+keeps a per-company label; :func:`registrable_domain` still returns ``None`` for them."""
+
+
 def domain_label(domain: str) -> str:
-    """The registrable label of a domain: ``acme.co.uk`` -> ``acme``."""
-    return _extractor()(domain.strip().lower()).domain
+    """The registrable label of a domain: ``acme.co.uk`` -> ``acme``, ``acme.example`` -> ``acme``."""
+    result = _extractor()(domain.strip().lower())
+    if not result.suffix and result.subdomain and result.domain in RESERVED_TLDS:
+        return result.subdomain.rsplit(".", 1)[-1]
+    return result.domain
 
 
 def platform_domain(value: str) -> str | None:

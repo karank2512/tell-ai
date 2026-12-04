@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from tell.discovery import registrable_domain
 from tell.resolve import normalize
 from tell.resolve.normalize import domain_label, normalize_name, normalize_name_alt, slug_words
 
@@ -148,7 +149,18 @@ DOMAIN_CASES: list[tuple[str, str]] = [
     ("jobs.acme.io", "acme"),
     ("3scale.net", "3scale"),
     ("acme.vercel.app", "acme"),
+    # reserved TLDs (RFC 2606 / RFC 6761) used by synthetic fixtures keep a per-company label
+    ("veltrix.example", "veltrix"),
+    ("www.driftline-co.example", "driftline-co"),
+    ("halcyon-sys.test", "halcyon-sys"),
+    ("acme.invalid", "acme"),
+    ("localhost", "localhost"),
 ]
+
+
+def test_reserved_tld_is_still_not_registrable() -> None:
+    assert registrable_domain("veltrix.example") is None
+    assert registrable_domain("halcyon-sys.test") is None
 
 
 @pytest.mark.parametrize(("raw", "expected"), DOMAIN_CASES, ids=[c[0] for c in DOMAIN_CASES])

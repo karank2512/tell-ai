@@ -3,7 +3,7 @@
   "feed_url": "https://news.google.com/rss/search?q=%22Veltrix+Systems%22+when%3A7d&hl=en-US&gl=US&ceid=US:en",
   "company": {
     "name": "Veltrix Systems",
-    "domain": "veltrix.dev"
+    "domain": "veltrix.example"
   },
   "items": [
     {
