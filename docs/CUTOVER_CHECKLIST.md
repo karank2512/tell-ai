@@ -268,10 +268,12 @@ with a comment in [`.env.example`](../.env.example).
      download the ZIP from https://www.sec.gov/dera/data/form-d by hand and pass
      `--file PATH`. Rerunning is safe (`inserted: 0`).
   2. `resolve` prints its run line; `notes.auto_linked` counts the events it linked.
-  3. The news cohort run prints a `news` run line (`notes.cohort_size` = companies queried,
-     1 request a second, at most 1,200 companies or 25 minutes per run). If
-     `notes.deferred` > 0, run it again to continue; a `blocked` run means Google News said
-     slow down: wait an hour and rerun.
+  3. The news cohort run prints a `news` run line (`notes.cohort_size` = companies in the
+     cohort). Google News is off, so it sends no Google News request: it only polls the
+     cohort companies' stored feeds whose exact URL has a permit, and most filings get no
+     press from it (`docs/sources/news.md`, Source policy). With no permits it stops at once
+     with `stopped.reason = source_policy`. If `notes.deferred` > 0, run it again to
+     continue.
   4. `speed-vs-press` prints its report line; while the cohort has fewer than 100 filings it
      also prints a `hint:` line, and the report says "sample too small". That is expected if
      few seeded companies raised in the window; the daily collector grows the cohort from here.
@@ -302,8 +304,12 @@ with a comment in [`.env.example`](../.env.example).
      `make test` (contract, idempotency and PII tests) must stay green. A field that moved
      is a contract change: update the pydantic model and say so in the PR, never patch
      around it.
-- [ ] The other sources (Greenhouse, Lever, Ashby, SmartRecruiters, Google News, GitHub, YC)
+- [ ] The other sources (Greenhouse, Lever, Ashby, SmartRecruiters, GitHub, YC)
   were recorded live and need nothing.
+- [ ] News needs no fixture refresh. Google News is off in production (no request is sent)
+  and its fixtures are hand-crafted (`docs/sources/news.md`, Fixtures). A company feed is
+  fetched only when its exact URL has a recorded permit (`docs/sources/news.md`, Source
+  policy); adding one is a reviewed code change, not a cutover step.
 
 ## 6. Slack
 

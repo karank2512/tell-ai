@@ -1,4 +1,4 @@
-# News and RSS (Google News + company blog feeds)
+# News and RSS (company blog feeds; Google News off)
 
 Spec: `docs/SPEC.md` sections 3.7, 8, 11 and 13.1. Collector: `tell/collectors/news.py`;
 classifier: `tell/collectors/news_classify.py`. Tests: `tests/collectors/test_news.py`, `tests/collectors/test_news_cohort.py`,
@@ -9,6 +9,45 @@ per-company commits: `docs/decisions/0032-news-feed-discovery-cache.md`. Leaders
 (`docs/decisions/0016-news-headline-redaction.md`, accepted). Entry point for the CLI:
 `news.ingest()` (starts the run, calls `collect()`, finishes the run with the notes the
 next run reads).
+
+## Source policy (what production fetches)
+
+**Google News is off.** A production news run sends no Google News request, and a company
+feed is fetched only when its exact URL has a recorded permit. `collect()` asks
+`tell.ops.source_eligibility.news_fetch_plan()` for a `FetchPlan`, built from code
+constants only, never from settings or the environment:
+
+- `google_news` is always `False`, so `_poll_google_news` is never called. Turning Google
+  News back on is a code change and an owner decision, not a configuration switch.
+- `company_feed_urls` is the set of `feed_url`s of the `FeedPermit` entries in
+  `tell.ops.source_eligibility.PERMITS`. A `FeedPermit` names one exact `https` feed URL
+  (no credentials, never a Google host) and an `evidence_ref`, a repo path under `docs/`
+  for the evidence behind it; its constructor refuses a URL or path that breaks these
+  rules. A permit covers that URL only, not its host or other feeds on the same site.
+- A stored `company_feeds` row with `status = 'active'` is polled only when its
+  `feed_url` is in `company_feed_urls` (and its 6-hour cache has expired). An active row
+  without a permit is never requested; it stays `active` with `last_polled_at` unchanged,
+  and a company whose active feeds are all unpermitted or cached counts in
+  `notes.site.feeds_cached`.
+- Feed discovery (the blog page, homepage and fallback probes below) is off: it would
+  request arbitrary company hosts that have no permit. A company with no active or paused
+  feed counts in `notes.site.discovery_not_permitted`, and no new `company_feeds` row is
+  written. A permitted feed is therefore read only when its row already exists.
+- With no permits at all (`FetchPlan.runs` is `False`) `collect()` returns before any
+  request or database access; `ingest()` still opens and closes the run row, whose
+  `runs.notes` record `stopped.reason = source_policy`.
+
+This policy decides what is fetched. Events already stored from earlier Google News runs
+are not removed by it; the per-row eligibility classifier in the same module
+(`classify_event`) is not yet called by scoring or publishing
+(`docs/review/source-exclusion-retention-design.md`).
+
+Tests: `tests/collectors/test_news_policy.py` (marker `production_news_plan`) runs the
+real plan, including a run with one permitted and one unpermitted active feed row that
+requests only the permitted URL. Every other news test runs the collector's mechanics
+under a plan that allows everything (an autouse fixture in `tests/conftest.py`), which is
+why the rest of this page still describes Google News queries and discovery: that code is
+kept and tested, but the production plan does not run it.
 
 ## Endpoints
 
@@ -234,7 +273,9 @@ cases with placeholder names.
   clock ran out) and `polled_count`. Companies whose Google News query failed without a
   block are `unanswered` (neither polled nor deferred; the run continues). A run that
   stopped short of its due list also has
-  `stopped`: `reason` (`blocked`, `drift`, `request_cap`, `budget` or `company_cap`),
+  `stopped`: `reason` (`blocked`, `drift`, `request_cap`, `budget`, `company_cap`, or
+  `source_policy` when no feed has a permit and nothing was fetched; its `company_id` is
+  null and its `position` 0),
   the `company_id` and its 1-based `position` in the due list (the company a block or a
   contract drift stopped at, or the next company a cap or the budget did not start).
   `tell runlog --source news` repeats these as `companies_due`, `companies_polled`,
@@ -263,6 +304,10 @@ reaches its request cap (`MAX_GOOGLE_REQUESTS = 600`, added 2026-10-14; before i
 `MAX_COMPANIES = 1200` cap) well inside `RUN_BUDGET`.
 
 ## Cohort runs (SPEC 13.1 speed vs press)
+
+With Google News off (Source policy, above) a cohort run sends no Google News request and
+only polls the cohort companies' permitted stored feeds, so it collects no search press.
+This section describes the mechanics the code keeps.
 
 The 13.1 report reads `news_funding` events dated from 14 days before to 60 days after each
 Form D in its cohort. Scheduled runs only ask Google News for `when:7d`, so press about a
@@ -299,10 +344,14 @@ uv run tell ingest --source news --cohort formd --when-days 120 --cohort-days 90
 
 The Google News feed is undocumented and its channel `<copyright>` says the feed is made
 available for rendering results in a personal feed reader for personal, non-commercial use.
-tell stores only the headline, the Google redirect URL, the date and the publisher name, and
-never article text, but the terms question is open: **Karan decides** whether the Google
-News half ships enabled (SPEC section 17 style decision). Company blog feeds are published
-by the companies for syndication; only headlines, URLs and dates are kept.
+**Google News is off**: production runs send no Google News request (see Source policy
+above). Turning it back on would be an owner decision (SPEC section 17 style) and a code
+change.
+
+Company feeds: a feed being public, or advertised for syndication, is not treated as
+permission. A feed is fetched only when its exact URL has a `FeedPermit` whose
+`evidence_ref` points at the evidence for it, a repo file under `docs/`. From a
+permitted feed only headlines, URLs, dates and the publisher name are kept.
 
 ## Fixtures (`tests/fixtures/news/`)
 

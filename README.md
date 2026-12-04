@@ -20,7 +20,7 @@ I built a tool to watch companies' job boards for my own job search. Around week
 
 It does:
 
-- Poll public job-board JSON (Greenhouse, Lever, Ashby, SmartRecruiters), SEC EDGAR filings (Form D, 8-K, S-1) and news feeds, once per source at polite rates.
+- Poll public job-board JSON (Greenhouse, Lever, Ashby, SmartRecruiters), SEC EDGAR filings (Form D, 8-K, S-1) and company news feeds that have a recorded per-URL permit (Google News is off), once per source at polite rates.
 - Resolve every event to a company domain (rules R1-R6, with a review queue for the unsure cases) and classify postings into ten role families.
 - Compute hiring velocity (new postings in 7 days against a four-week baseline, with repost and stale-posting handling) and an additive score with per-signal exponential decay.
 - Publish static pages, JSON, a Slack digest and a CSV in which every row links to its receipt.
@@ -75,7 +75,7 @@ flowchart TD
     AS[Ashby API]
     SR[SmartRecruiters API]
     ED[SEC EDGAR]
-    NW[Google News RSS + company feeds]
+    NW[Company feeds with a per-URL permit; Google News off]
     GOC[GitHub org API v1.1]
   end
   subgraph ingest [tell package - GitHub Actions cron]
@@ -124,7 +124,7 @@ Every source is a documented public endpoint or a public-domain government file.
 | Ashby Job Posting API | [ashby.md](docs/sources/ashby.md) | Ashby's documented public posting API, no authentication; a reviewed legal note is still an open item. |
 | SmartRecruiters Posting API | [smartrecruiters.md](docs/sources/smartrecruiters.md) | SmartRecruiters' documented public API for published job ads; candidate and customer endpoints are never touched; a reviewed legal note is still an open item. |
 | SEC EDGAR (Form D, 8-K, S-1) | [edgar.md](docs/sources/edgar.md) | US government work, public domain; SEC fair-access policy followed (5 requests per second against a 10 limit, declared User-Agent). |
-| Google News RSS and company feeds | [news.md](docs/sources/news.md) | The Google feed is undocumented and its terms say personal, non-commercial use; only headline, URL, date and publisher are kept, and whether this half ships enabled is an open maintainer decision. Company blog feeds are published for syndication. |
+| Company news feeds (Google News off) | [news.md](docs/sources/news.md) | Google News is off: the collector sends no Google News request (its feed is undocumented and its terms say personal, non-commercial use). A company feed is fetched only when its exact URL has a recorded per-URL permit in code, and feed discovery is off. Only headline, URL, date and publisher are kept. |
 | GitHub org repos and releases | [github.md](docs/sources/github.md) | Documented public REST API within published limits; org-level public data only, never user profiles or authors. Coded and tested, config-gated per company. |
 | YC public directory (seed list only) | [yc-directory.md](docs/sources/yc-directory.md) | Four public company facts per row (name, website, batch, location), no personal data. |
 
@@ -189,7 +189,7 @@ PR checklist (also in the PR template): one ticket per PR naming the acceptance 
 ## Limitations
 
 - Coverage is biased toward companies on the four supported ATS vendors. A company on Workday, Oracle, Workable or a home-grown careers page is detected where possible but not read.
-- Google News coverage is incomplete for small companies, and the feed's terms are an open question (see the data sources table).
+- News coverage is narrow: Google News is off, and only company feeds whose exact URL has a recorded permit are read, so most companies get no new news events (see the data sources table).
 - A company with no public job board and no SEC filing has no signals; `coverage` says so rather than guessing.
 - Reposts and ghost jobs are filtered by heuristics (requisition fingerprints, a 30-day repost window, stale-posting weights), not by ground truth. The ghost-job vote counter is inert until 500 votes.
 - The entity-resolution gold set is a draft that a person has not yet spot-checked, and the entity-resolution numbers above were measured on 2026-10-14. Of the backtest numbers, only the operations rows and the two speed claims above are quoted; the rest are pending soak.
