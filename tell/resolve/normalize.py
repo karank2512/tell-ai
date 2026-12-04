@@ -152,6 +152,10 @@ _LOOSE_HYPHEN = re.compile(r"(?<!\w)-+|-+(?!\w)")
 _WHITESPACE = re.compile(r"\s+")
 _DIGIT = re.compile(r"\d")
 _SLUG_SEPARATORS = re.compile(r"[-_.]+")
+_WORD_CHAR = re.compile(r"\w", re.UNICODE)
+
+DBA_PUNCTUATED: frozenset[str] = frozenset({"d/b/a", "d.b.a"})
+"""Spellings of "doing business as" that are always the marker (compared casefolded)."""
 
 
 def _fold(text: str) -> str:
@@ -182,18 +186,68 @@ def _punctuation(text: str) -> str:
     return _WHITESPACE.sub(" ", text).strip()
 
 
+def _is_dba_marker(token: str, before: list[str], name_has_upper: bool) -> bool:
+    """Whether ``token`` (raw, after ``before``) is a "doing business as" marker.
+
+    ``DBA`` is also an ordinary word in company names (database administrator:
+    "Pure DBA Solutions", "Remote DBA Experts"), so a bare ``dba`` only counts when
+    the way it is written says it is the marker:
+
+    * a punctuated form (``d/b/a``, ``d.b.a.``), in any case, always counts;
+    * a bare ``dba`` in any case counts right after a legal suffix
+      (``Acme Corp DBA Zephyr``, ``Acme, Inc. dba Zephyr``);
+    * a lowercase ``dba`` counts in a name that has capitals elsewhere
+      (``Osprey Dynamics dba Talon Wing, Inc.``), the conventional spelling of the
+      marker inside a title-case name. An all-lowercase name (a board slug) gives
+      no such signal and is never cut on a bare ``dba``.
+    """
+    bare = token.strip(".,:;")
+    folded = bare.casefold()
+    if folded in DBA_PUNCTUATED:
+        return True
+    if folded != "dba":
+        return False
+    if before[-1].strip(".,").casefold() in LEGAL_SUFFIXES:
+        return True
+    return bare == "dba" and name_has_upper
+
+
+def _cut_dba_tail(text: str) -> str:
+    """Keep only the legal entity of "<entity> dba <trade name>".
+
+    The cut needs at least one entity word before the marker (a leading ``the`` does
+    not count) and a trade name with at least one word character after it; anything
+    else is returned unchanged.
+    """
+    tokens = text.split()
+    name_has_upper = any(ch.isupper() for ch in text)
+    for i, token in enumerate(tokens):
+        before = tokens[:i]
+        entity = before[1:] if before and before[0].casefold() == "the" else before
+        if not entity:
+            continue
+        if not any(_WORD_CHAR.search(t) for t in tokens[i + 1 :]):
+            break
+        if _is_dba_marker(token, before, name_has_upper):
+            return " ".join(before)
+    return text
+
+
 def normalize_name(name: str) -> str:
-    """Steps 1-3 of the spec's normalization; ``""`` for an empty or punctuation-only name."""
-    folded = _fold(name)
-    tokens = _strip_suffixes(_BRACKETS_QUOTES.sub(" ", folded).split())
+    """Steps 1-3 of the spec's normalization; ``""`` for an empty or punctuation-only name.
+
+    A "doing business as" tail is cut first (:func:`_cut_dba_tail`): "Acme Corp
+    d/b/a Zephyr" names the legal entity Acme Corp under the trade name Zephyr, and
+    the entity is what the matcher should see. ``DBA`` used as a word ("Pure DBA
+    Solutions, Inc.") is kept.
+    """
+    text = _cut_dba_tail(_BRACKETS_QUOTES.sub(" ", unicodedata.normalize("NFKC", name)))
+    folded = _fold(text)
+    tokens = _strip_suffixes(folded.split())
     cleaned = _punctuation(" ".join(tokens))
     words = cleaned.split()
     if len(words) > 1 and words[0] == "the":
         words = words[1:]
-    # "Acme Corp dba Zephyr" names the legal entity Acme Corp under the trade name
-    # Zephyr; the entity the matcher should see is the part before ``dba``.
-    if "dba" in words[1:]:
-        words = words[: words.index("dba", 1)]
     return " ".join(words)
 
 

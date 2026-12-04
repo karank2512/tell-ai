@@ -73,6 +73,46 @@ def test_normalize_name(raw: str, expected: str) -> None:
     assert normalize_name(raw) == expected
 
 
+DBA_CASES: list[tuple[str, str]] = [
+    # a real "doing business as" marker cuts the trade name
+    ("Osprey Dynamics dba Talon Wing, Inc.", "osprey dynamics"),
+    ("Acme Corp dba Zephyr", "acme"),
+    ("Acme Corp DBA Zephyr", "acme"),
+    ("ACME CORP DBA ZEPHYR", "acme"),
+    ("Acme, Inc. dba Zephyr", "acme"),
+    ("Acme LLC d/b/a Zephyr Labs", "acme"),
+    ("Acme D/B/A Zephyr", "acme"),
+    ("Acme d.b.a. Zephyr", "acme"),
+    ("Acme Inc. (dba Zephyr)", "acme"),
+    ("The Acme Company d/b/a Zephyr", "acme"),
+    # DBA as a word (database administrator) is part of the name
+    ("Pure DBA Solutions, Inc.", "pure dba solutions"),
+    ("Remote DBA Experts LLC", "remote dba experts"),
+    ("Remote DBA Experts", "remote dba experts"),
+    ("SQL Server DBA Group, Inc.", "sql server dba group"),
+    ("Oracle DBA Services Ltd", "oracle dba services"),
+    ("Cloud Dba Partners", "cloud dba partners"),
+    ("REMOTE DBA EXPERTS LLC", "remote dba experts"),
+    ("The DBA Group", "dba group"),
+    ("DBA Solutions Inc", "dba solutions"),
+    ("pure dba solutions", "pure dba solutions"),  # a slug-like lowercase name gives no signal
+    # no trade name or no entity: nothing to cut
+    ("Acme dba", "acme dba"),
+    ("Acme d/b/a", "acme d b a"),
+    ("dba Zephyr", "dba zephyr"),
+    ("The dba Zephyr", "dba zephyr"),
+]
+
+
+@pytest.mark.parametrize(("raw", "expected"), DBA_CASES, ids=[c[0] for c in DBA_CASES])
+def test_normalize_name_dba(raw: str, expected: str) -> None:
+    assert normalize_name(raw) == expected
+
+
+def test_slug_with_dba_word_is_kept() -> None:
+    assert normalize_name(slug_words("pure-dba-solutions")) == "pure dba solutions"
+
+
 def test_table_has_at_least_forty_cases() -> None:
     assert len(NORMALIZE_CASES) >= 40
 
