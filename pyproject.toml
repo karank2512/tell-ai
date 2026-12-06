@@ -166,6 +166,7 @@ addopts = "-q -ra --strict-markers"
 markers = [
   "db: tests that need the temporary Postgres database",
   "production_news_plan: run the news collector under the real source plan, not the full test plan",
+  "production_source_policy: score under the real source eligibility policy, not the permissive test policy",
 ]
 filterwarnings = ["error::DeprecationWarning:tell.*"]
 

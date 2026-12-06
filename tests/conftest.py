@@ -38,6 +38,7 @@ import tests._ci_env  # noqa: F401  # must run before typer reads the environmen
 from tell.config import Settings, get_settings
 from tell.db import SessionLocal, make_engine
 from tell.models import Base
+from tell.ops.source_eligibility import Decision, Provenance, Reason
 
 MAINTENANCE_DB = "postgres"
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -215,3 +216,22 @@ def _full_news_plan(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPa
     if request.node.get_closest_marker("production_news_plan") is None:
         news = importlib.import_module("tell.collectors.news")
         monkeypatch.setattr(news, "news_fetch_plan", lambda *a, **k: _FullNewsPlan())
+
+
+# --- source eligibility in scoring ---------------------------------------------------------------
+# Fresh scoring reads only rows the source policy calls eligible (``classify_event``). Most scoring
+# tests build rows from a ``synthetic`` source or unmarked news payloads to exercise decay, receipts
+# and crossings, so they run under a policy that calls every row independent.
+# ``tests/signals/test_source_policy_scoring.py`` opts out with the ``production_source_policy``
+# marker and covers the real policy.
+
+
+def _every_row_eligible(*_: object, **__: object) -> Decision:
+    return Decision(Provenance.INDEPENDENT, Reason.INDEPENDENT_SOURCE)
+
+
+@pytest.fixture(autouse=True)
+def _all_sources_eligible(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    if request.node.get_closest_marker("production_source_policy") is None:
+        scoring = importlib.import_module("tell.signals.scoring")
+        monkeypatch.setattr(scoring, "classify_event", _every_row_eligible)

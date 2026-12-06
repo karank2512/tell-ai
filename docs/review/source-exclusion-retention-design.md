@@ -2,8 +2,18 @@
 
 17 November 2026. Base: `origin/main` 6890a10 (PR 29 merged; this worktree's tree is identical).
 
-Status: **REVIEW CANDIDATE, NOT WIRED, NOT SAFE TO RESUME.** Ingest and weekly stay
-`disabled_manually`. This candidate changes no workflow, reads no production data, fetches
+Status: **REVIEW CANDIDATE, PARTLY WIRED, NOT SAFE TO RESUME.** Ingest and weekly stay
+`disabled_manually`.
+
+Update (6 December 2026): fresh scoring is wired. `tell/signals/scoring.py` `_load_views`
+skips every signal whose event `classify_event` calls ineligible, so `score_companies`,
+`score`, `active_signals` and `why_not_higher` read eligible rows only (tests:
+`tests/signals/test_source_policy_scoring.py`). Still unwired: `build_signals` (excluded
+events still derive signals, filtered on read), `emit_crossings` and the crossing consumers
+(`classify_crossing`), exports and raw event surfaces (`eligible_signal_ids`), prune
+(`archive_disposition`), `cached_output_trusted` and `ExclusionAudit`. Hysteresis still reads
+pre-policy stored scores, and rescoring a past `as_of` would overwrite that day's stored
+lineage (section 3). The rest of this document describes the candidate as first written. This candidate changes no workflow, reads no production data, fetches
 nothing and deletes nothing. It adds one pure module that nothing imports, its synthetic
 tests and this document. It does not replace `docs/review/source-safety-review-plan.md` (PR 29).
 It narrows that plan's "shared eligibility boundary" into a concrete, tested decision
@@ -172,7 +182,9 @@ PR 29's plan predeclares these tests. Each surface calls this one module, with n
 
 ## Limits
 
-- Unwired: no collector, score, publish or prune behavior changes yet, and nothing is safe to resume.
+- Partly wired: the news collector reads `news_fetch_plan`, publishing reads `feed_attribution`
+  and fresh scoring reads `classify_event`. Crossings, exports, raw event surfaces and prune
+  are unchanged, and nothing is safe to resume.
 - No production count of Google, company-feed or unknown rows; identifiability is argued
   from the collector code since its first commit plus fail-closed for anything else.
 - Not legal advice. Excluding Google does not make prior copies permitted (R2).
