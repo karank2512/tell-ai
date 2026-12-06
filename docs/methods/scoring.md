@@ -134,6 +134,15 @@ shorter-lived type inside that window but past its own four half-lives contribut
 dropped from the list. Zero-weight contributions (`tech_adoption` under `default`) are dropped
 the same way: a stored contribution is always positive.
 
+**Source eligibility (read-time).** Before scoring, every signal's originating event goes through
+`tell.ops.source_eligibility.classify_event`; a row that is not eligible is skipped by
+`active_signals`, `score_companies` and `why_not_higher` alike. Eligible: the independent sources
+(`edgar`, the four ATS vendors, `github`, `tell` `hiring_velocity`) and a news row from a company
+feed whose exact URL has a `FeedPermit`. Excluded: Google News, unpermitted feeds, news rows whose
+provenance markers are missing or disagree, and unrecognized sources. The gate never changes an
+`events` or `signals` row. Stored scores of earlier days are not rewritten, so hysteresis (section
+5) still reads those pre-policy numbers.
+
 **The scoring instant** for a calendar date `as_of` is the end of that UTC day
 (`23:59:59.999999`), so every event of the day counts. Decay numbers are therefore functions
 of `(as_of, starts_at)` only and a rerun reproduces them.

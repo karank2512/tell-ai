@@ -58,6 +58,15 @@ news row also carries ``query`` (the feed or search URL it was collected under)
 when the event payload recorded one, so surfaces can match a feed permit on the
 row's origin, not only on its link.
 
+Every read of stored signals (:func:`score_companies`, :func:`score`,
+:func:`active_signals`, :func:`why_not_higher`) passes each row's event through
+:func:`tell.ops.source_eligibility.classify_event` first and skips a row that is not
+eligible: Google News, a company feed without a recorded permit, a news row whose
+provenance markers are missing or disagree, and any unrecognized source. The gate is
+read-time only; no ``events`` or ``signals`` row is changed or deleted. Stored ``scores``
+rows written before the gate are not rewritten, so crossing hysteresis (the previous
+score, the re-arm check) still reads those pre-policy numbers until they age out.
+
 Size band
 ---------
 
@@ -117,6 +126,7 @@ from tell.collectors.base import (
 )
 from tell.db import upsert
 from tell.models import AtsBoard, EventRow, Score, Signal, Watchlist, WatchlistItem
+from tell.ops.source_eligibility import classify_event
 from tell.signals.profiles import (
     DEFAULT_PROFILE_NAME,
     Profile,
@@ -638,12 +648,23 @@ def contribution(sig: SignalView | Signal, profile: Profile, t: datetime) -> flo
 def _load_views(
     session: Session, company_ids: Iterable[int], *, since: datetime, until: datetime
 ) -> dict[int, list[SignalView]]:
-    """Signals of ``company_ids`` with ``since < starts_at <= until``, joined to their events."""
+    """Signals of ``company_ids`` with ``since < starts_at <= until``, joined to their events.
+
+    Rows whose event is not eligible under the source policy (``classify_event``) are
+    skipped; see the module docstring.
+    """
     ids = sorted(set(company_ids))
     out: dict[int, list[SignalView]] = defaultdict(list)
     for start in range(0, len(ids), 500):
         stmt = (
-            select(Signal, EventRow.url, EventRow.occurred_at, EventRow.payload)
+            select(
+                Signal,
+                EventRow.source,
+                EventRow.type,
+                EventRow.url,
+                EventRow.occurred_at,
+                EventRow.payload,
+            )
             .join(EventRow, EventRow.event_id == Signal.event_id)
             .where(
                 Signal.company_id.in_(ids[start : start + 500]),
@@ -652,7 +673,9 @@ def _load_views(
             )
             .order_by(Signal.starts_at, Signal.id)
         )
-        for sig, url, occurred_at, payload in session.execute(stmt):
+        for sig, source, event_type, url, occurred_at, payload in session.execute(stmt):
+            if not classify_event(str(source), str(event_type), url, payload).eligible:
+                continue
             out[sig.company_id].append(
                 SignalView(
                     id=sig.id,
