@@ -14,8 +14,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   UV_FROZEN: "1"
@@ -91,6 +91,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: "false" # read-only token; findings fail the job instead
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false" # avoids 90-day SARIF artifact accumulation on every run
 
   # Weekly dependency audit (SPEC section 12, "Security checks in CI").
   audit:
