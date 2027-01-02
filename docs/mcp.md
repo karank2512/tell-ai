@@ -142,6 +142,14 @@ and retry, because PyPI can take a moment to serve it.
 package's), then tag. The registry treats a published version as immutable, so a metadata fix
 needs a new version string; the test above fails until the four values agree.
 
+| Version | State | Feed licence credit (`attribution`) |
+| --- | --- | --- |
+| 0.1.0 | On PyPI and in the registry since 2026-10-20 | Missing: `in_market` and `events` leave it out of their rows, and `why_now_email` does not name the source. `explain` passes the company object through, credit included. |
+| 0.2.0 | In this repository only, not published | Kept in `in_market`, `explain` and `events`, and written out in `why_now_email`. |
+
+`uvx tell-mcp` and `pip install tell-mcp` install 0.1.0 until 0.2.0 is released. Releasing it
+is the `tell-mcp-v0.2.0` tag push described above, which is the repository owner's step.
+
 **Verify.** After the run:
 
 ```sh
