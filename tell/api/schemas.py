@@ -2,8 +2,8 @@
 
 The company object is the static ``api/v0/companies/{domain}.json`` contract
 (``docs/api/company.schema.json``) field for field; optional fields (``heat``,
-``role_family``, ``attribution``, ``license_note``, ``postings``) are left out of
-a response when the static builder leaves them out, never sent as ``null``.
+``role_family``, ``attribution``, ``license_note``, ``postings``, ``coverage_note``) are
+left out of a response when the static builder leaves them out, never sent as ``null``.
 Request bodies forbid unknown fields.
 """
 
@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 __all__ = [
     "AttributionOut",
+    "CollectionOut",
     "CompanyOut",
     "ContributionOut",
     "DecayedOut",
@@ -109,6 +110,7 @@ class SourcesOut(_Out):
     ats: str
     edgar_cik: str | None
     news: bool
+    coverage_note: str | None = None
 
 
 class CompanyOut(_Out):
@@ -237,6 +239,14 @@ class SourceHealthOut(_Out):
     status: str
 
 
+class CollectionOut(_Out):
+    """Whether collection is running (``health.json``'s ``collection``, ADR 0047)."""
+
+    status: Literal["active", "paused", "demo"]
+    since: str | None = None
+    note: str | None = None
+
+
 class HealthOut(_Out):
     """``api/v0/health.json``."""
 
@@ -245,3 +255,4 @@ class HealthOut(_Out):
     freshness_p95_h: float | None
     sources: list[SourceHealthOut]
     generated_by: str
+    collection: CollectionOut | None = None

@@ -50,6 +50,29 @@ should cite a URL for every signal it mentions.
 From a checkout: `uv sync`, then `uv run tell-mcp` (or point the config's `command` at
 `uv` with `args: ["run", "--directory", "<checkout>", "tell-mcp"]`).
 
+## Demo mode: synthetic data, offline
+
+`tell-mcp --demo` serves three invented accounts on the watchlist `demo` instead of the public
+site. It reads files packaged with the server, opens no connection and ignores the other
+variables below (ADR 0048). From a checkout:
+
+```json
+{
+  "mcpServers": {
+    "tell-demo": {
+      "command": "uv",
+      "args": ["run", "--directory", "<checkout>", "tell-mcp", "--demo"]
+    }
+  }
+}
+```
+
+Ask: *"Who is in market on the demo watchlist, and why not the others?"* There are two snapshots:
+`--demo` is 2026-10-20, where one account is in market, and `--demo 2026-10-06` is two weeks
+earlier, where none is. Every read tool result has `snapshot.status` `demo`, `watch_accounts` has
+`status` `demo` and offers no form, and the `why_now_email` prompt asks for no draft. The demo is
+not in release 0.1.0.
+
 ## Configuration
 
 | Variable | Default | Meaning |
@@ -58,6 +81,7 @@ From a checkout: `uv sync`, then `uv run tell-mcp` (or point the config's `comma
 | `TELL_API_KEY` | unset | Bearer key for the FastAPI service (v1, not deployed yet). |
 | `TELL_API_URL` | unset | Base URL of the FastAPI service. Used only together with `TELL_API_KEY`. |
 | `TELL_INTAKE_FORM_URL` | unset | Watchlist intake form; `{domains}` / `{watchlist}` placeholders are filled in. Without it, `watch_accounts` links the repo's "Watch these domains" issue form. |
+| `TELL_DEMO` | unset | `latest` (or `1`, `true`) or a demo date: the same as `--demo`. Any other value is an error, never real data. |
 
 HTTP: 20 s timeout, `User-Agent: tell-mcp/0.1 (+https://github.com/karank2512/tell-ai)`.
 
@@ -69,16 +93,75 @@ and to call `explain` before writing outreach copy. Domains are normalised first
 
 | Tool | Input | Output |
 | --- | --- | --- |
-| `watch_accounts` | `domains: [string]`, `watchlist: string` | v0: the intake link prefilled with the domains (max 50 per request) and a note that the watchlist appears after the nightly job. Nothing is written. |
-| `in_market` | `watchlist: string`, `since_days: int = 7`, `min_score: number = 6.0`, `families: [string]` (optional) | `[{domain, name, score, heat, top_contributions[:3]}]`, score descending. Kept when `score >= min_score` and the top contribution happened within `since_days` of the watchlist's `as_of`. `families` (for example `sales`, `engineering`) keeps accounts whose top `hiring_velocity` contribution in those role families is recent. |
-| `explain` | `domain: string` | The full company object: every contribution with its receipt `url` (velocity with its counted postings), `why_not_higher` (signals that decayed to zero in the last 30 days), `sources`, plus `account_page`. Unknown domain: `monitored: false`. |
-| `events` | `domain: string`, `since: date` (optional), `types: [string]` (optional) | Contributions and counted postings, newest first, at most 200, each with `url`; `types` matches a signal type or the kind `posting`. |
-| `coverage` | `domains: [string]` | Per domain: `has_board` (`sources.ats`), `has_cik`, `has_feed` (`sources.news`) and a plain-language `note` on what tell cannot see; `status: "not monitored"` when tell has no file for it. |
+| `watch_accounts` | `domains: [string]`, `watchlist: string` | v0: the intake link prefilled with the domains (max 50 per request) and a `message` that says what happens next. Nothing is written: a maintainer accepts requests by hand, with no promised pickup time. The default form is a public GitHub issue, so anyone can see the domains submitted there. |
+| `in_market` | `watchlist: string`, `since_days: int = 7`, `min_score: number = 6.0`, `families: [string]` (optional) | `{watchlist, as_of, snapshot, filters, accounts, not_in_market}`. `accounts` is `[{domain, name, score, heat, as_of, top_contributions[:3]}]`, score descending. Kept when `score >= min_score` and the top contribution happened within `since_days` of the watchlist's `as_of`. `families` (for example `sales`, `engineering`) keeps accounts whose top `hiring_velocity` contribution in those role families is recent. `not_in_market` is every other account on the watchlist, `[{domain, name, score, reason, coverage_note?}]`. |
+| `explain` | `domain: string` | The full company object: every contribution with its receipt `url` (velocity with its counted postings), `why_not_higher` (signals that decayed to zero in the 30 days before `as_of`), `sources`, plus `account_page` and `snapshot`. Unknown domain: `monitored: false`, with `snapshot`. |
+| `events` | `domain: string`, `since: date` (optional), `types: [string]` (optional) | `{domain, monitored, as_of, snapshot, events, truncated, note}`. `events` is the contributions and counted postings, newest first, at most 200, each with `url`; `types` matches a signal type or the kind `posting`. |
+| `coverage` | `domains: [string]` | `{snapshot, domains}`. One row per domain: `has_board` (`sources.ats`), `has_cik`, `has_feed` (`sources.news`), `missing` (`[{signal, reason}]`), `coverage_note` when the file has one, and a plain-language `note` on what tell cannot see; `status: "not monitored"` when tell has no file for it. |
 
 Prompt: `why_now_email(domain)` fetches the company and returns a prompt with its top two
 contributions inlined (type, date, summary, receipt URL), asking for exactly two sentences,
 each ending with its receipt. With no data it tells the model to say so instead of
-inventing a reason.
+inventing a reason. When the snapshot is not current, the prompt first tells the model to warn
+the user and to put the date in every sentence.
+
+### `snapshot`: is this data current?
+
+tell serves a published snapshot, not live data. Every read tool (`in_market`, `explain`,
+`events`, `coverage`) also fetches `api/v0/health.json` and returns a `snapshot` object, evaluated
+against the clock of the machine `tell-mcp` runs on (ADR 0047). `watch_accounts` reads no data, so
+it has no `snapshot`, only its own top-level `status`:
+
+```json
+{
+  "status": "stale",
+  "as_of": "2026-10-06",
+  "generated_at": "2026-10-06T12:00:00+00:00",
+  "age_days": 88,
+  "checked_at": "2027-01-02",
+  "paused_since": null,
+  "stale_sources": [],
+  "notice": "Data as of 2026-10-06, 88 days old. tell's published snapshot has not been rebuilt for more than 24 hours, so scheduled collection may be paused. Treat every score and signal as historical and say the date."
+}
+```
+
+| `status` | When |
+| --- | --- |
+| `demo` | The data is synthetic (demo mode). |
+| `paused` | `health.json` says collection is paused, whatever the age. `paused_since` is the declared start, when there is one. |
+| `stale` | `health.json` was generated more than 24 hours ago, or the `as_of` day (UTC) ended 24 hours ago or earlier. |
+| `current` | `health.json` was generated no more than 24 hours ago, and `as_of` is not too old. |
+| `unknown` | Neither a generation time nor a data date could be read. |
+
+The first matching row applies. `health.json` can be published on its own, so a recent
+`generated_at` never makes old data `current`. Data as of 2026-10-06 is `stale` from 2026-10-08
+00:00 UTC at the latest; when the health report is the newer of the two, the notice says so. Until
+then a build from late on 2026-10-06 stays `current` for its full 24 hours, across midnight.
+
+When `health.json` is missing or unreadable the tool still answers: only data dated today (UTC)
+is then `current`, anything older is `stale`. `age_days`
+counts from `as_of` to `checked_at`. `coverage` takes `as_of` from its oldest row. An answer about
+domains tell does not monitor has no data date: `as_of` is null and `status` describes
+`health.json` alone. `notice` is text the agent can repeat to the user.
+
+### Why an account is not in the answer
+
+`in_market` never returns an unexplained empty list. Each `not_in_market` entry has one `reason`:
+
+- `score 2.7 is below min_score 6.0`
+- `top signal dated 2026-10-01 is older than since_days=3 before 2026-10-06`
+- `no hiring_velocity contribution in the requested families`
+- `no dated contribution`
+
+When the account has a job board tell does not read (`unsupported:workday`, `dead:...` or
+`paused:...`), the entry carries `coverage_note` and the reason adds that hiring is unknown for
+the account, not zero. `coverage` gives the same facts per signal in `missing`:
+`hiring_velocity` with `no_board_found`, `unsupported_board:<vendor>` or
+`board_unreadable:<note>`; `funding` with `no_sec_cik`; `news` with
+`no_feed_or_news_event_on_record`.
+
+`tell-mcp` 0.1.0 predates `snapshot` and both envelopes: there `in_market` and `coverage` return
+bare lists.
 
 Errors: an unreachable site, a timeout or an HTTP 5xx comes back as a tool error with a
 one-line message (the server keeps running). A 404 is not an error: it means "not
@@ -87,15 +170,17 @@ monitored", and the tools say so.
 ## v0 limitations
 
 - **Read-only.** `watch_accounts` cannot create a watchlist; it returns a prefilled form
-  link. A request shows up after a maintainer accepts it and the nightly job runs.
+  link. Nothing changes until a maintainer accepts the request by hand, and nothing is picked up
+  while collection is paused.
 - **Public watchlists only.** `in_market` reads `api/v0/watchlists/{slug}.json`, which
   exists only for lists marked public (ADR 0022). For anything else, call `explain` or
   `coverage` per domain.
 - **No raw event endpoint.** `events` returns the scored contributions and the counted
   postings behind them, not every event tell ingested; decayed signals are listed by
   `explain` under `why_not_higher`.
-- **Freshness.** The static files are rebuilt by each ingest run (four a day) and GitHub
-  Pages caches them for about 10 minutes.
+- **Freshness.** The data is a published snapshot, rebuilt only while scheduled collection
+  runs. Check `snapshot.status` before calling anything current. GitHub Pages also caches files
+  for about 10 minutes.
 - **Quiet domains look unknown.** A domain with no signal for 180 days has no file, so it
   reads as "not monitored" (the size budget, `docs/methods/publishing.md`).
 

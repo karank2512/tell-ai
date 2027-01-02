@@ -1,0 +1,10 @@
+{
+  "generated_at": "2026-10-06T12:00:00+00:00",
+  "stale_sources": [],
+  "freshness_p95_h": null,
+  "sources": [],
+  "generated_by": "https://github.com/karank2512/tell-ai/tree/main/tell/demo",
+  "collection": {
+    "status": "demo"
+  }
+}

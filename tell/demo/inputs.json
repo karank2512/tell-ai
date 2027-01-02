@@ -1,0 +1,242 @@
+{
+  "synthetic": true,
+  "about": "Invented inputs for the offline demo. Every company, filing, posting and headline is made up; every domain is a reserved .example name. Edit this file, then run `tell demo freeze`.",
+  "dates": [
+    "2026-10-06",
+    "2026-10-20"
+  ],
+  "watchlist": {
+    "slug": "demo",
+    "name": "Synthetic demo"
+  },
+  "accounts": [
+    {
+      "domain": "alder-logistics.example",
+      "name": "Alder Example Logistics",
+      "coverage_note": "greenhouse:alder-example",
+      "edgar_cik": "0009990101",
+      "open_postings": 11,
+      "long_open_roles": 0,
+      "inputs": [
+        {
+          "id": "SYNTHETIC-ALDER-8K-1",
+          "source": "edgar",
+          "type": "form_8k_filed",
+          "occurred_at": "2026-09-15T12:00:00+00:00",
+          "url": "https://filings.alder-logistics.example/8-k/SYNTHETIC-ALDER-8K-1",
+          "signal": {
+            "type": "leadership",
+            "role_family": null,
+            "magnitude": 1
+          },
+          "payload": {
+            "items": [
+              "5.02"
+            ]
+          }
+        },
+        {
+          "id": "SYNTHETIC-ALDER-SALES-1",
+          "source": "tell",
+          "type": "hiring_velocity",
+          "occurred_at": "2026-09-29T12:00:00+00:00",
+          "url": "https://boards.alder-logistics.example/greenhouse/alder-example",
+          "signal": {
+            "type": "hiring_velocity",
+            "role_family": "sales",
+            "magnitude": 3
+          },
+          "payload": {
+            "role_family": "sales",
+            "new7": 3,
+            "base": 0.5,
+            "ratio": 6.0,
+            "episode_start": "2026-09-29",
+            "counted_postings": [
+              {
+                "title": "Account Executive, Mid-Market",
+                "posted_at": "2026-09-29T09:00:00+00:00",
+                "url": "https://boards.alder-logistics.example/greenhouse/alder-example/jobs/sales-sep-1",
+                "external_id": "sales-sep-1"
+              },
+              {
+                "title": "Account Executive, Regional Freight",
+                "posted_at": "2026-09-29T09:00:00+00:00",
+                "url": "https://boards.alder-logistics.example/greenhouse/alder-example/jobs/sales-sep-2",
+                "external_id": "sales-sep-2"
+              },
+              {
+                "title": "Sales Development Representative",
+                "posted_at": "2026-09-29T09:00:00+00:00",
+                "url": "https://boards.alder-logistics.example/greenhouse/alder-example/jobs/sales-sep-3",
+                "external_id": "sales-sep-3"
+              }
+            ]
+          }
+        },
+        {
+          "id": "SYNTHETIC-ALDER-SALES-2",
+          "source": "tell",
+          "type": "hiring_velocity",
+          "occurred_at": "2026-10-16T12:00:00+00:00",
+          "url": "https://boards.alder-logistics.example/greenhouse/alder-example",
+          "signal": {
+            "type": "hiring_velocity",
+            "role_family": "sales",
+            "magnitude": 5
+          },
+          "payload": {
+            "role_family": "sales",
+            "new7": 5,
+            "base": 0.75,
+            "ratio": 6.6667,
+            "episode_start": "2026-10-16",
+            "counted_postings": [
+              {
+                "title": "Enterprise Account Executive",
+                "posted_at": "2026-10-16T09:00:00+00:00",
+                "url": "https://boards.alder-logistics.example/greenhouse/alder-example/jobs/sales-oct-1",
+                "external_id": "sales-oct-1"
+              },
+              {
+                "title": "Account Executive, Cold Chain",
+                "posted_at": "2026-10-16T09:00:00+00:00",
+                "url": "https://boards.alder-logistics.example/greenhouse/alder-example/jobs/sales-oct-2",
+                "external_id": "sales-oct-2"
+              },
+              {
+                "title": "Account Executive, Port Operations",
+                "posted_at": "2026-10-16T09:00:00+00:00",
+                "url": "https://boards.alder-logistics.example/greenhouse/alder-example/jobs/sales-oct-3",
+                "external_id": "sales-oct-3"
+              },
+              {
+                "title": "Sales Development Representative, Outbound",
+                "posted_at": "2026-10-16T09:00:00+00:00",
+                "url": "https://boards.alder-logistics.example/greenhouse/alder-example/jobs/sales-oct-4",
+                "external_id": "sales-oct-4"
+              },
+              {
+                "title": "Regional Sales Manager",
+                "posted_at": "2026-10-16T09:00:00+00:00",
+                "url": "https://boards.alder-logistics.example/greenhouse/alder-example/jobs/sales-oct-5",
+                "external_id": "sales-oct-5"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "domain": "birch-health.example",
+      "name": "Birch Example Health",
+      "coverage_note": "lever:birch-example",
+      "edgar_cik": null,
+      "open_postings": 6,
+      "long_open_roles": 0,
+      "inputs": [
+        {
+          "id": "SYNTHETIC-BIRCH-ENG-1",
+          "source": "tell",
+          "type": "hiring_velocity",
+          "occurred_at": "2026-09-14T12:00:00+00:00",
+          "url": "https://boards.birch-health.example/lever/birch-example",
+          "signal": {
+            "type": "hiring_velocity",
+            "role_family": "engineering",
+            "magnitude": 3
+          },
+          "payload": {
+            "role_family": "engineering",
+            "new7": 3,
+            "base": 0.5,
+            "ratio": 6.0,
+            "episode_start": "2026-09-14",
+            "counted_postings": [
+              {
+                "title": "Backend Engineer, Scheduling",
+                "posted_at": "2026-09-14T09:00:00+00:00",
+                "url": "https://boards.birch-health.example/lever/birch-example/jobs/eng-sep-1",
+                "external_id": "eng-sep-1"
+              },
+              {
+                "title": "Data Engineer",
+                "posted_at": "2026-09-14T09:00:00+00:00",
+                "url": "https://boards.birch-health.example/lever/birch-example/jobs/eng-sep-2",
+                "external_id": "eng-sep-2"
+              },
+              {
+                "title": "Site Reliability Engineer",
+                "posted_at": "2026-09-14T09:00:00+00:00",
+                "url": "https://boards.birch-health.example/lever/birch-example/jobs/eng-sep-3",
+                "external_id": "eng-sep-3"
+              }
+            ]
+          }
+        },
+        {
+          "id": "SYNTHETIC-BIRCH-NEWS-1",
+          "source": "news",
+          "type": "news_launch",
+          "occurred_at": "2026-10-02T12:00:00+00:00",
+          "url": "https://news.google.com/rss/articles/SYNTHETIC-BIRCH-1",
+          "signal": {
+            "type": "launch",
+            "role_family": null,
+            "magnitude": 1
+          },
+          "fixture_note": "same name, different entity",
+          "payload": {
+            "title": "Birch Example, the board game, ships a second edition",
+            "query": "https://news.google.com/rss/search?q=%22Birch%20Example%22",
+            "match": {
+              "rule": "news_query"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "domain": "cedar-robotics.example",
+      "name": "Cedar Example Robotics",
+      "coverage_note": "unsupported:workday",
+      "edgar_cik": "0009990103",
+      "open_postings": 0,
+      "long_open_roles": 0,
+      "inputs": [
+        {
+          "id": "SYNTHETIC-CEDAR-FORM-D-1",
+          "source": "edgar",
+          "type": "form_d_filed",
+          "occurred_at": "2026-09-25T12:00:00+00:00",
+          "url": "https://filings.cedar-robotics.example/form-d/SYNTHETIC-CEDAR-FORM-D-1",
+          "signal": {
+            "type": "funding",
+            "role_family": null
+          },
+          "payload": {
+            "total_offering_amount": 4000000,
+            "is_amendment": false
+          }
+        },
+        {
+          "id": "SYNTHETIC-CEDAR-8K-1",
+          "source": "edgar",
+          "type": "form_8k_filed",
+          "occurred_at": "2026-09-28T12:00:00+00:00",
+          "url": "https://filings.cedar-robotics.example/8-k/SYNTHETIC-CEDAR-8K-1",
+          "signal": {
+            "type": "leadership",
+            "role_family": null,
+            "magnitude": 1
+          },
+          "payload": {
+            "items": [
+              "5.02"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

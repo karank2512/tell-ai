@@ -8,9 +8,7 @@
 
 **Explainable buying signals from public job boards, SEC filings and news: every score is a list of dated events, each linked to the posting or filing behind it.**
 
-<!-- 30-second GIF: an account page with its receipts visible. Not recorded yet; see docs/launch/README.md ("Recording the README GIF"). Add the image here when it exists; do not commit a placeholder image. -->
-
-> The 30-second demo GIF (an account page with receipts) is still to be recorded. Recording steps are in [docs/launch/README.md](docs/launch/README.md).
+> **Status as of 2 January 2027:** scheduled collection and publishing are paused. The public site, and the data `tell-mcp` reads by default, are a snapshot generated on 15 November 2026. The schedule this README describes is the design, not the current state.
 
 ## Why it exists
 
@@ -41,16 +39,32 @@ Headline-redaction policy: a leadership-change headline usually names a person, 
 
 ## Quickstart
 
+### See a decision and a refusal in a minute, offline
+
+```sh
+git clone https://github.com/karank2512/tell-ai && cd tell-ai && uv sync
+uv run tell demo render --out /tmp/tell-demo   # then open /tmp/tell-demo/index.html
+```
+
+Three invented accounts on two dates, scored by the rules in this repository. One moves from `no_action` to `enrich`. One stays below the threshold, and a headline about something else with the same name is excluded. One scores high and is still held, because its job board is on a vendor tell does not read, so its hiring is unknown. The demo needs no database, and after `uv sync` no network. It shows how tell decides, not how well its signals predict anything ([ADR 0048](docs/decisions/0048-synthetic-offline-demo.md)).
+
+The same accounts through an agent: `uv run tell-mcp --demo` is an MCP server over stdio, so put it in your client's config with the path of the checkout, then ask "Who is in market on the demo watchlist, and why not the others?"
+
+```json
+{ "mcpServers": { "tell-demo": { "command": "uv",
+  "args": ["run", "--directory", "/path/to/tell-ai", "tell-mcp", "--demo"] } } }
+```
+
 ### In Claude Desktop or Cursor
 
-`tell-mcp` is a small stdio MCP server that reads tell's public static JSON. It needs no key and no account. Add this to `claude_desktop_config.json` (or Cursor's `~/.cursor/mcp.json`):
+`tell-mcp` is a small stdio MCP server that reads tell's public static JSON. It needs no key and no account. What it reads is a published snapshot. In releases after 0.1.0 every read tool result (`in_market`, `explain`, `events`, `coverage`) carries `snapshot`, which says whether the data is current. Add this to `claude_desktop_config.json` (or Cursor's `~/.cursor/mcp.json`):
 
 ```json
 { "mcpServers": { "tell": { "command": "uvx", "args": ["tell-mcp"],
   "env": { "TELL_BASE_URL": "https://karank2512.github.io/tell-data" } } } }
 ```
 
-Restart the app and ask: "Which of these ten domains are in market and why?" The answer should cite a receipt URL for every signal. Tools: `watch_accounts`, `in_market`, `explain`, `events`, `coverage`, plus the `why_now_email` prompt. Details: [docs/mcp.md](docs/mcp.md). `uvx tell-mcp`, as in the config above, is the recommended way to run it and needs no checkout: it installs the release from PyPI. `pip install tell-mcp` also works and gives a `tell-mcp` console script. The server is listed in the official MCP Registry as `io.github.karank2512/tell-mcp` ([docs/mcp.md](docs/mcp.md#listing-in-the-mcp-registry)).
+Restart the app and ask: "Which of these ten domains are in market and why?" The answer should cite a receipt URL for every signal. Tools: `watch_accounts`, `in_market`, `explain`, `events`, `coverage`, plus the `why_now_email` prompt. Details: [docs/mcp.md](docs/mcp.md). `uvx tell-mcp`, as in the config above, is the recommended way to run it and needs no checkout: it installs the release from PyPI. `pip install tell-mcp` also works and gives a `tell-mcp` console script. The PyPI release can lag this repository; `tell-mcp --version` prints what is running. The server is listed in the official MCP Registry as `io.github.karank2512/tell-mcp` ([docs/mcp.md](docs/mcp.md#listing-in-the-mcp-registry)).
 
 ### From source
 
@@ -159,7 +173,7 @@ Speed claims: lead-time figures (the days between a Form D and its first press m
 
 ## Run health
 
-[Run-health page](https://karank2512.github.io/tell-data/health.html): last success, 7-day success rate, items fetched and inserted in 24 hours and p95 freshness per source, with a red banner when a scheduled source has been silent for 24 hours. CI status is the badge at the top.
+[Run-health page](https://karank2512.github.io/tell-data/health.html): last success, 7-day success rate, items fetched and inserted in 24 hours and p95 freshness per source, all as of the time the page was generated. It has a red banner when a scheduled source had been silent for 24 hours by then. A page published by the current code also states that time and marks itself stale in your browser once it is more than 24 hours old. CI status is the badge at the top.
 
 ## Writing a collector
 

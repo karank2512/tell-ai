@@ -114,6 +114,7 @@ COMMANDS: list[list[str]] = [
     ["score", "feedback-report"],
     ["publish"],
     ["publish", "site"],
+    ["publish", "stamp"],
     ["publish", "opt-out"],
     ["publish", "opt-out", "add"],
     ["publish", "opt-out", "remove"],
@@ -136,6 +137,9 @@ COMMANDS: list[list[str]] = [
     ["crm"],
     ["crm", "hubspot"],
     ["crm", "hubspot", "push"],
+    ["demo"],
+    ["demo", "render"],
+    ["demo", "freeze"],
     ["version"],
 ]
 
@@ -162,6 +166,7 @@ def test_top_level_commands_match_the_spec() -> None:
         "seed-yc",
         "backtest",
         "api",
+        "demo",
         "version",
     }
     assert expected <= names

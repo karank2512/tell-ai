@@ -2,7 +2,7 @@
 
 :func:`render_site` writes, under ``out_dir/site``::
 
-    index.html                       this week's top movers, weekly excerpt, methods, repo, health
+    index.html                       7-day top movers, weekly excerpt, methods, repo, health
     companies/{domain}.html          account page per published company
     weekly/{ISO-week}.html           the current weekly edition (the last complete ISO week)
     form-d-filings.html              the edition's Form D filings (ADR 0042, ADR 0044)
@@ -44,6 +44,14 @@ the company ("heat 87 in pilot"); a company on no public watchlist shows its sco
 alone (ADR 0023). The page footer says how a company asks to be removed (the opt-out
 issue, prefilled with the domain; ADR 0044), as does the Form D filings page's.
 
+Snapshot status
+===============
+
+Every page carries a status block under its header (``snapshot_status.html``): when it was
+generated and that it does not update itself, or that collection is paused. An inline script
+turns it into a stale warning once the page is more than 24 hours old. See
+:mod:`tell.publish.status` and ADR 0047.
+
 Determinism
 ===========
 
@@ -60,7 +68,7 @@ import json
 import shutil
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +77,7 @@ from lxml import html as lxml_html
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from tell.collectors.base import parse_iso
 from tell.config import get_settings
 from tell.models import Company, Signal, Watchlist
 from tell.ops.source_eligibility import feed_attribution
@@ -93,6 +102,7 @@ from tell.publish.json_api import (
     validate_weekly_json,
 )
 from tell.publish.opt_out import opt_out_link, opted_out_domains
+from tell.publish.status import collection_from_settings, snapshot_context
 from tell.publish.weekly import (
     FilingsData,
     IsoWeek,
@@ -287,8 +297,21 @@ def _resolve_profile(name: str, profiles: Mapping[str, Profile] | None) -> Profi
 # --- page contexts ------------------------------------------------------------------------------
 
 
-def page_context(as_of: date, sha: str | None, weekly_label: str, root: str) -> dict[str, Any]:
-    """Variables every page's ``base.html`` needs (``root`` is the relative path to site/)."""
+def page_context(
+    as_of: date,
+    sha: str | None,
+    weekly_label: str,
+    root: str,
+    *,
+    generated_at: datetime | None = None,
+    weekly_edition: bool = False,
+) -> dict[str, Any]:
+    """Variables every page's ``base.html`` needs (``root`` is the relative path to site/).
+
+    Without ``generated_at`` the page is dated to the start of ``as_of`` and names the day
+    alone. That is never later than the real build, so the page can only look stale sooner.
+    ``weekly_edition`` is for ``weekly/*.html``, which no later build rewrites.
+    """
     settings = get_settings()
     by = generated_by(sha)
     return {
@@ -301,6 +324,12 @@ def page_context(as_of: date, sha: str | None, weekly_label: str, root: str) -> 
         "generated_by_label": "a local build"
         if by == LOCAL
         else f"commit {sha[:12] if sha else ''}",
+        "snapshot": snapshot_context(
+            generated_at or datetime.combine(as_of, time(), UTC),
+            collection_from_settings(),
+            exact=generated_at is not None,
+            weekly_edition=weekly_edition,
+        ),
     }
 
 
@@ -368,7 +397,13 @@ def filings_view(data: FilingsData) -> dict[str, Any]:
 
 
 def write_filings(
-    site: Path, env: Environment, data: FilingsData, *, as_of: date, sha: str | None
+    site: Path,
+    env: Environment,
+    data: FilingsData,
+    *,
+    as_of: date,
+    sha: str | None,
+    generated_at: datetime | None = None,
 ) -> dict[str, Any]:
     """Write ``api/v0/form-d-filings.json`` (validated first) and its page.
 
@@ -383,7 +418,7 @@ def write_filings(
     _write(
         site / FILINGS_PAGE,
         env.get_template("filings.html").render(
-            **page_context(as_of, sha, data.week.label, ""),
+            **page_context(as_of, sha, data.week.label, "", generated_at=generated_at),
             digest=view,
             opt_out=opt_out_link(),
         ),
@@ -589,7 +624,7 @@ def render_site(
         validate_company_json(obj)
         write_json(api / "companies" / f"{company.domain}.json", obj)
         page = company_tpl.render(
-            **page_context(as_of, commit, week.label, "../"),
+            **page_context(as_of, commit, week.label, "../", generated_at=now),
             c=obj,
             heats=badges.get(company.domain, []),
             bars=_bars(obj, results[company.id]),
@@ -612,11 +647,13 @@ def render_site(
     write_json(api / "weekly" / "latest.json", weekly_obj)
     weekly_page = weekly_view(weekly, set(published))
     filings = form_d_filings(session, week, now=now, published=companies.keys())
-    filings_page = write_filings(site, env, filings, as_of=as_of, sha=commit)
+    filings_page = write_filings(site, env, filings, as_of=as_of, sha=commit, generated_at=now)
     _write(
         site / "weekly" / f"{week.label}.html",
         env.get_template("weekly.html").render(
-            **page_context(as_of, commit, week.label, "../"), w=weekly_page, digest=filings_page
+            **page_context(as_of, commit, week.label, "../", generated_at=now, weekly_edition=True),
+            w=weekly_page,
+            digest=filings_page,
         ),
     )
     scrubbed = scrub_archive(site / "weekly", week.label, opted_out_domains(session))
@@ -628,7 +665,10 @@ def render_site(
     _write(
         site / "health.html",
         env.get_template("health.html").render(
-            **page_context(as_of, commit, week.label, ""), h=health_obj
+            **page_context(
+                as_of, commit, week.label, "", generated_at=parse_iso(report.generated_at)
+            ),
+            h=health_obj,
         ),
     )
 
@@ -636,7 +676,7 @@ def render_site(
     _write(
         site / "index.html",
         env.get_template("index.html").render(
-            **page_context(as_of, commit, week.label, ""),
+            **page_context(as_of, commit, week.label, "", generated_at=now),
             profile=prof.name,
             movers=_movers(session, prof, as_of, companies, results),
             weekly=weekly_page,

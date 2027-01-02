@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% macro signal(s) %}{{ s.type }}{% if s.role_family is defined %} ({{ s.role_family }}){% endif %}{% endmacro %}
+{% block content %}
+{% set first, last = dates[0], dates[-1] %}
+<h1>One decision, two refusals</h1>
+<p>Three invented accounts on two dates. The source policy, the scoring and the enrichment gate in this repository read the inputs and decide whether an account is worth an enrichment credit.</p>
+
+<div class="scroll">
+<table class="list">
+<thead><tr><th>Account</th><th class="num">{{ first }}</th><th class="num">{{ last }}</th><th class="num">Change</th><th>Decision on {{ first }}</th><th>Decision on {{ last }}</th></tr></thead>
+<tbody>
+{% for a in ledger.accounts %}
+<tr>
+  <td>{{ a.name }}<br><span class="muted">{{ a.domain }}</span></td>
+  {% for d in dates %}<td class="num"><a href="{{ d }}/{{ a.domain }}.html">{{ "%.1f"|format(a.snapshots[d].score) }}</a></td>{% endfor %}
+  <td class="num">{{ "%+.1f"|format(a.score_change) }}</td>
+  {% for d in dates %}<td><strong>{{ a.snapshots[d].decision.verdict }}</strong></td>{% endfor %}
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+<p class="muted">Profile <code>{{ ledger.profile }}</code>. Below a score of {{ "%.1f"|format(ledger.alert_threshold) }} nothing happens (<code>no_action</code>). From there on the gate answers <code>enrich</code>, <code>skip</code> or <code>hold</code>.</p>
+
+<h2>What changed between {{ first }} and {{ last }}</h2>
+{% for a in ledger.accounts %}
+{% set decision = a.snapshots[last].decision %}
+<h3>{{ a.name }}</h3>
+<ul>
+{% for c in a.changes %}
+  <li><a href="{{ first if c.change == "gone" else last }}/{{ a.domain }}.html">{{ c.summary }}</a>, {{ c.occurred_at }}, {{ signal(c) }}: {{ c.change }}, {{ "%.1f"|format(c.before) }} to {{ "%.1f"|format(c.after) }} ({{ "%+.1f"|format(c.difference) }})</li>
+{% endfor %}
+</ul>
+<p>Decision on {{ last }}: <strong>{{ decision.verdict }}</strong>. {% if decision.line is defined %}{{ decision.line }}. Reasons: {% for r in decision.reasons %}<code>{{ r }}</code>{{ ", " if not loop.last }}{% endfor %}.{% else %}Reason: <code>{{ decision.reason }}</code>.{% endif %}</p>
+{% endfor %}
+
+<h2>Input the source policy excluded</h2>
+{% for e in ledger.excluded %}
+<p>"{{ e.title }}" ({{ e.source }}, {{ e.occurred_at }}) for {{ e.domain }}. Machine reason: <code>{{ e.reason }}</code>, policy <code>{{ e.policy_version }}</code>.{% if e.fixture_note is defined %} Fixture note: {{ e.fixture_note }}.{% endif %} It adds nothing to the score and appears in no published JSON and no <code>tell-mcp</code> result.</p>
+<p class="receipt muted">{{ e.url }} (synthetic receipt, does not resolve)</p>
+{% endfor %}
+
+<h2>Account whose hiring is unknown</h2>
+{% for a in ledger.accounts if a.coverage_note.startswith("unsupported:") %}
+<p>{{ a.name }} has its job board on a vendor tell does not read (<code>{{ a.coverage_note }}</code>). Its hiring is unknown, not zero. The score clears the threshold on filings alone, and the gate still answers <code>{{ a.snapshots[last].decision.verdict }}</code>.</p>
+{% endfor %}
+
+<h2>What this demo does not show</h2>
+<ul>
+{% for note in ledger.notes %}
+  <li>{{ note }}</li>
+{% endfor %}
+</ul>
+
+<h2>Replay it</h2>
+<pre><code>uv run tell demo render --out /tmp/tell-demo
+uv run tell-mcp --demo</code></pre>
+<p>The first command writes these pages. The second serves the same JSON to an MCP client, so an agent can be asked about the <code>demo</code> watchlist. Neither uses a database or the network. The <a href="inputs.html">inputs</a> are the only hand-written data.</p>
+{% endblock %}

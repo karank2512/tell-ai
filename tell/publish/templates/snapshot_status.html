@@ -1,0 +1,17 @@
+<!-- tell:snapshot-status:start -->
+{% if snapshot.collection == "demo" %}
+<div class="banner demo" id="snapshot-status"><strong>Synthetic demo.</strong> Invented companies on reserved .example domains, fixed dates, no live data.</div>
+{% elif snapshot.generated_at is none and snapshot.collection == "paused" and snapshot.weekly_edition %}
+<div class="banner paused" id="snapshot-status"><strong>Historical weekly snapshot.</strong> Its generation time was not recorded (health report generated {{ snapshot.health_label }}). Collection was paused when this page was labelled{% if snapshot.since %} (since {{ snapshot.since }}){% endif %}; nothing on this page is current.</div>
+{% elif snapshot.generated_at is none and snapshot.collection == "paused" %}
+<div class="banner paused" id="snapshot-status"><strong>Collection is paused{% if snapshot.since %} since {{ snapshot.since }}{% endif %}.</strong> This page is a historical snapshot; its generation time was not recorded (health report generated {{ snapshot.health_label }}). Nothing on it is current.{% if snapshot.note %} {{ snapshot.note }}{% endif %}</div>
+{% elif snapshot.generated_at is none %}
+<p class="snapshot" id="snapshot-status" data-collection="active">This page is static and does not update itself. Its generation time was not recorded (health report generated {{ snapshot.health_label }}), so treat everything here as historical.</p>
+{% elif snapshot.collection == "paused" and snapshot.weekly_edition %}
+<div class="banner paused" id="snapshot-status" data-generated-at="{{ snapshot.generated_at }}" data-generated-label="{{ snapshot.generated_label }}"><strong>Historical weekly snapshot generated {{ snapshot.generated_label }}.</strong> Collection was paused when this page was labelled{% if snapshot.since %} (since {{ snapshot.since }}){% endif %}; nothing on this page is current.</div>
+{% elif snapshot.collection == "paused" %}
+<div class="banner paused" id="snapshot-status" data-generated-at="{{ snapshot.generated_at }}" data-generated-label="{{ snapshot.generated_label }}"><strong>Collection is paused{% if snapshot.since %} since {{ snapshot.since }}{% endif %}.</strong> This page is a historical snapshot generated {{ snapshot.generated_label }}. Nothing on it is current.{% if snapshot.note %} {{ snapshot.note }}{% endif %}</div>
+{% else %}
+<p class="snapshot" id="snapshot-status" data-collection="active" data-generated-at="{{ snapshot.generated_at }}" data-generated-label="{{ snapshot.generated_label }}" data-stale-after-hours="{{ snapshot.stale_after_hours }}">Snapshot generated {{ snapshot.generated_label }}. This page is static and does not update itself. If that time is more than {{ snapshot.stale_after_hours }} hours ago, everything here is historical and collection may have stopped.</p>
+{% endif %}
+<!-- tell:snapshot-status:end -->

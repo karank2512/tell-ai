@@ -21,7 +21,7 @@
 {% endfor %}
 </ol>
 {% else %}
-<p>No sales hiring spikes this week.</p>
+<p>No sales hiring spikes in the week {{ w.start }} to {{ w.end }}.</p>
 {% endif %}
 
 <h2>Top {{ w.top_funding|length }} new Form D filings by amount</h2>
@@ -41,7 +41,7 @@
   </tbody>
 </table>
 {% else %}
-<p>No new Form D filings by monitored companies this week.</p>
+<p>No new Form D filings by monitored companies in the week {{ w.start }} to {{ w.end }}.</p>
 {% endif %}
 
 <h2 id="form-d-filings">Form D filings</h2>

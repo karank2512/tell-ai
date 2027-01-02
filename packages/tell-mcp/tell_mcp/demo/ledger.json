@@ -1,0 +1,197 @@
+{
+  "synthetic": true,
+  "profile": "default",
+  "alert_threshold": 6.0,
+  "dates": [
+    "2026-10-06",
+    "2026-10-20"
+  ],
+  "accounts": [
+    {
+      "domain": "alder-logistics.example",
+      "name": "Alder Example Logistics",
+      "coverage_note": "greenhouse:alder-example",
+      "snapshots": {
+        "2026-10-06": {
+          "score": 4.1,
+          "decision": {
+            "verdict": "no_action",
+            "reason": "below_alert_threshold"
+          }
+        },
+        "2026-10-20": {
+          "score": 7.7,
+          "decision": {
+            "verdict": "enrich",
+            "reasons": [
+              "two_families",
+              "coverage_ok",
+              "crm_unchecked",
+              "no_recent_credit",
+              "budget_ok"
+            ],
+            "families": [
+              "hiring_velocity",
+              "leadership"
+            ],
+            "line": "Worth enriching: yes · hiring_velocity + leadership"
+          }
+        }
+      },
+      "score_change": 3.6,
+      "changes": [
+        {
+          "change": "new",
+          "type": "hiring_velocity",
+          "role_family": "sales",
+          "occurred_at": "2026-10-16",
+          "summary": "5 new sales roles in 7 days vs 0.75 baseline",
+          "before": 0.0,
+          "after": 4.5,
+          "difference": 4.5
+        },
+        {
+          "change": "decayed",
+          "type": "hiring_velocity",
+          "role_family": "sales",
+          "occurred_at": "2026-09-29",
+          "summary": "3 new sales roles in 7 days vs 0.5 baseline",
+          "before": 2.5,
+          "after": 1.8,
+          "difference": -0.7
+        },
+        {
+          "change": "decayed",
+          "type": "leadership",
+          "occurred_at": "2026-09-15",
+          "summary": "8-K Item 5.02 (departure or appointment of officers)",
+          "before": 1.6,
+          "after": 1.4,
+          "difference": -0.2
+        }
+      ]
+    },
+    {
+      "domain": "birch-health.example",
+      "name": "Birch Example Health",
+      "coverage_note": "lever:birch-example",
+      "snapshots": {
+        "2026-10-06": {
+          "score": 0.5,
+          "decision": {
+            "verdict": "no_action",
+            "reason": "below_alert_threshold"
+          }
+        },
+        "2026-10-20": {
+          "score": 0.4,
+          "decision": {
+            "verdict": "no_action",
+            "reason": "below_alert_threshold"
+          }
+        }
+      },
+      "score_change": -0.1,
+      "changes": [
+        {
+          "change": "decayed",
+          "type": "hiring_velocity",
+          "role_family": "engineering",
+          "occurred_at": "2026-09-14",
+          "summary": "3 new engineering roles in 7 days vs 0.5 baseline",
+          "before": 0.5,
+          "after": 0.4,
+          "difference": -0.1
+        }
+      ]
+    },
+    {
+      "domain": "cedar-robotics.example",
+      "name": "Cedar Example Robotics",
+      "coverage_note": "unsupported:workday",
+      "snapshots": {
+        "2026-10-06": {
+          "score": 26.0,
+          "decision": {
+            "verdict": "hold",
+            "reasons": [
+              "two_families",
+              "thin_coverage:unsupported:workday",
+              "crm_unchecked",
+              "no_recent_credit",
+              "budget_ok"
+            ],
+            "families": [
+              "funding",
+              "leadership"
+            ],
+            "line": "Worth enriching: hold · board unreadable (unsupported:workday)"
+          }
+        },
+        "2026-10-20": {
+          "score": 23.2,
+          "decision": {
+            "verdict": "hold",
+            "reasons": [
+              "two_families",
+              "thin_coverage:unsupported:workday",
+              "crm_unchecked",
+              "no_recent_credit",
+              "budget_ok"
+            ],
+            "families": [
+              "funding",
+              "leadership"
+            ],
+            "line": "Worth enriching: hold · board unreadable (unsupported:workday)"
+          }
+        }
+      },
+      "score_change": -2.8,
+      "changes": [
+        {
+          "change": "decayed",
+          "type": "funding",
+          "occurred_at": "2026-09-25",
+          "summary": "Form D: $4,000,000 offering",
+          "before": 24.2,
+          "after": 21.7,
+          "difference": -2.5
+        },
+        {
+          "change": "decayed",
+          "type": "leadership",
+          "occurred_at": "2026-09-28",
+          "summary": "8-K Item 5.02 (departure or appointment of officers)",
+          "before": 1.8,
+          "after": 1.5,
+          "difference": -0.3
+        }
+      ]
+    }
+  ],
+  "excluded": [
+    {
+      "domain": "birch-health.example",
+      "input": "SYNTHETIC-BIRCH-NEWS-1",
+      "source": "news",
+      "type": "news_launch",
+      "occurred_at": "2026-10-02",
+      "title": "Birch Example, the board game, ships a second edition",
+      "url": "https://news.google.com/rss/articles/SYNTHETIC-BIRCH-1",
+      "reason": "google_news_excluded",
+      "policy_version": "source-exclusion/1",
+      "excluded_on": [
+        "2026-10-06",
+        "2026-10-20"
+      ],
+      "fixture_note": "same name, different entity"
+    }
+  ],
+  "notes": [
+    "The enrichment gate normally runs on an event that crosses the alert threshold. Here it is applied to the contributions as of each date, with no CRM lookup, no earlier credit on the account and budget available.",
+    "The same-name label on the excluded story is the fixture author's annotation. The pipeline excluded the story by source policy, not by recognising a different entity.",
+    "Nothing here measures whether a signal predicts anything. The companies, filings, postings and headline are invented."
+  ],
+  "generated_by": "https://github.com/karank2512/tell-ai/tree/main/tell/demo"
+}

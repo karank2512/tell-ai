@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}tell: synthetic demo{% endblock %}</title>
+<link rel="stylesheet" href="{{ root }}style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="{{ root }}index.html">tell demo</a>
+  <nav>
+    <a href="{{ root }}inputs.html">Inputs</a>
+    <a href="{{ generated_by }}">Code</a>
+  </nav>
+</header>
+{% include "snapshot_status.html" %}
+<main>
+{% block content %}{% endblock %}
+</main>
+<footer class="foot">
+  <p>Synthetic data, replayed by tell's scoring, source policy and enrichment gate. Every receipt URL is a synthetic receipt and does not resolve.</p>
+</footer>
+</body>
+</html>

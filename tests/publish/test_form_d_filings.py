@@ -422,7 +422,8 @@ OPT_OUT_LINE = (
     "A company that would rather not appear on this site can ask to be removed: "
     '<a href="https://github.com/karank2512/tell-ai/issues/new?template=opt-out.md">'
     "open a GitHub issue</a> on karank2512/tell-ai titled 'Opt out: &lt;domain&gt;'. "
-    "The next publish removes it."
+    "A maintainer checks the request, and the first publish after that removes the company from "
+    "this site. Publishing runs only while collection is active."
 )
 
 

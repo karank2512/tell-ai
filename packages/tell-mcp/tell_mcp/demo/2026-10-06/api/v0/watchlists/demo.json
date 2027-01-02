@@ -1,0 +1,140 @@
+{
+  "slug": "demo",
+  "name": "Synthetic demo",
+  "profile": "default",
+  "as_of": "2026-10-06",
+  "generated_by": "https://github.com/karank2512/tell-ai/tree/main/tell/demo",
+  "companies": [
+    {
+      "domain": "cedar-robotics.example",
+      "name": "Cedar Example Robotics",
+      "as_of": "2026-10-06",
+      "profile": "default",
+      "score": 26.0,
+      "heat": 100,
+      "contributions": [
+        {
+          "type": "funding",
+          "contribution": 24.2,
+          "occurred_at": "2026-09-25",
+          "summary": "Form D: $4,000,000 offering",
+          "url": "https://filings.cedar-robotics.example/form-d/SYNTHETIC-CEDAR-FORM-D-1"
+        },
+        {
+          "type": "leadership",
+          "contribution": 1.8,
+          "occurred_at": "2026-09-28",
+          "summary": "8-K Item 5.02 (departure or appointment of officers)",
+          "url": "https://filings.cedar-robotics.example/8-k/SYNTHETIC-CEDAR-8K-1"
+        }
+      ],
+      "open_postings": 0,
+      "long_open_roles": 0,
+      "sources": {
+        "ats": "no_board",
+        "edgar_cik": "0009990103",
+        "news": false,
+        "coverage_note": "unsupported:workday"
+      },
+      "generated_by": "https://github.com/karank2512/tell-ai/tree/main/tell/demo",
+      "why_not_higher": []
+    },
+    {
+      "domain": "alder-logistics.example",
+      "name": "Alder Example Logistics",
+      "as_of": "2026-10-06",
+      "profile": "default",
+      "score": 4.1,
+      "heat": 50,
+      "contributions": [
+        {
+          "type": "hiring_velocity",
+          "role_family": "sales",
+          "contribution": 2.5,
+          "occurred_at": "2026-09-29",
+          "summary": "3 new sales roles in 7 days vs 0.5 baseline",
+          "url": "https://boards.alder-logistics.example/greenhouse/alder-example",
+          "postings": [
+            {
+              "title": "Account Executive, Mid-Market",
+              "posted_at": "2026-09-29",
+              "url": "https://boards.alder-logistics.example/greenhouse/alder-example/jobs/sales-sep-1"
+            },
+            {
+              "title": "Account Executive, Regional Freight",
+              "posted_at": "2026-09-29",
+              "url": "https://boards.alder-logistics.example/greenhouse/alder-example/jobs/sales-sep-2"
+            },
+            {
+              "title": "Sales Development Representative",
+              "posted_at": "2026-09-29",
+              "url": "https://boards.alder-logistics.example/greenhouse/alder-example/jobs/sales-sep-3"
+            }
+          ]
+        },
+        {
+          "type": "leadership",
+          "contribution": 1.6,
+          "occurred_at": "2026-09-15",
+          "summary": "8-K Item 5.02 (departure or appointment of officers)",
+          "url": "https://filings.alder-logistics.example/8-k/SYNTHETIC-ALDER-8K-1"
+        }
+      ],
+      "open_postings": 11,
+      "long_open_roles": 0,
+      "sources": {
+        "ats": "greenhouse:alder-example",
+        "edgar_cik": "0009990101",
+        "news": false,
+        "coverage_note": "greenhouse:alder-example"
+      },
+      "generated_by": "https://github.com/karank2512/tell-ai/tree/main/tell/demo",
+      "why_not_higher": []
+    },
+    {
+      "domain": "birch-health.example",
+      "name": "Birch Example Health",
+      "as_of": "2026-10-06",
+      "profile": "default",
+      "score": 0.5,
+      "heat": 0,
+      "contributions": [
+        {
+          "type": "hiring_velocity",
+          "role_family": "engineering",
+          "contribution": 0.5,
+          "occurred_at": "2026-09-14",
+          "summary": "3 new engineering roles in 7 days vs 0.5 baseline",
+          "url": "https://boards.birch-health.example/lever/birch-example",
+          "postings": [
+            {
+              "title": "Backend Engineer, Scheduling",
+              "posted_at": "2026-09-14",
+              "url": "https://boards.birch-health.example/lever/birch-example/jobs/eng-sep-1"
+            },
+            {
+              "title": "Data Engineer",
+              "posted_at": "2026-09-14",
+              "url": "https://boards.birch-health.example/lever/birch-example/jobs/eng-sep-2"
+            },
+            {
+              "title": "Site Reliability Engineer",
+              "posted_at": "2026-09-14",
+              "url": "https://boards.birch-health.example/lever/birch-example/jobs/eng-sep-3"
+            }
+          ]
+        }
+      ],
+      "open_postings": 6,
+      "long_open_roles": 0,
+      "sources": {
+        "ats": "lever:birch-example",
+        "edgar_cik": null,
+        "news": true,
+        "coverage_note": "lever:birch-example"
+      },
+      "generated_by": "https://github.com/karank2512/tell-ai/tree/main/tell/demo",
+      "why_not_higher": []
+    }
+  ]
+}

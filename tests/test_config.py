@@ -34,6 +34,8 @@ EXPECTED_ENV_VARS = {
     "TELL_API_URL",
     "TELL_REPO_URL",
     "TELL_DATA_REPO_URL",
+    "TELL_COLLECTION_STATUS",
+    "TELL_COLLECTION_PAUSED_SINCE",
     "TELL_FEEDBACK_FORM_URL",
     "TELL_INTAKE_FORM_URL",
     "TELL_INTAKE_CSV_URL",
@@ -97,6 +99,8 @@ def test_defaults() -> None:
     assert s.tell_slack_digest_hour == 7
     assert s.tell_repo_url == "https://github.com/karank2512/tell-ai"
     assert s.tell_data_repo_url == "https://github.com/karank2512/tell-data"
+    assert s.tell_collection_status == "active"
+    assert s.tell_collection_paused_since is None
     assert s.tell_feedback_form_url is None
     assert s.tell_intake_form_url is None
     assert s.tell_review_password is None

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}tell: public buying signals with receipts{% endblock %}
 {% block content %}
-<h1>This week's top movers</h1>
+<h1>Top movers, 7 days to {{ as_of }}</h1>
 <p class="muted">Largest score increases over the 7 days to {{ as_of }} (profile <code>{{ profile }}</code>).</p>
 {% if movers %}
 <table class="list">
@@ -18,7 +18,7 @@
   </tbody>
 </table>
 {% else %}
-<p>No company's score rose this week.</p>
+<p>No company's score rose in the 7 days to {{ as_of }}.</p>
 {% endif %}
 
 <h2>Weekly edition {{ weekly_label }}</h2>

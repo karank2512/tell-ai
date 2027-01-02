@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ c.name }}, {{ date }}: tell synthetic demo{% endblock %}
+{% block content %}
+{% set note = c.sources.coverage_note %}
+<h1>{{ c.name }} <span class="muted">{{ c.domain }}</span></h1>
+<p class="score">Score <strong>{{ "%.1f"|format(c.score) }}</strong> <span class="heat">on {{ date }}</span></p>
+<p class="muted">Profile <code>{{ c.profile }}</code>. The score is the sum of the contributions below. Job board: {% if note.startswith("unsupported:") %}on a vendor tell does not read ({{ note.split(":", 1)[1] }}); hiring here is unknown, not zero{% else %}{{ c.sources.ats }}, {{ c.open_postings }} open postings{% endif %}. <a href="api/v0/companies/{{ c.domain }}.json">JSON</a></p>
+<p>Decision: <strong>{{ decision.verdict }}</strong>. {% if decision.line is defined %}{{ decision.line }}. Reasons: {% for r in decision.reasons %}<code>{{ r }}</code>{{ ", " if not loop.last }}{% endfor %}.{% else %}The score is below the alert threshold of {{ "%.1f"|format(threshold) }} (<code>{{ decision.reason }}</code>).{% endif %}</p>
+
+<h2>Contributions</h2>
+<ul class="bars">
+{% for b in c.contributions %}
+  <li class="bar-row">
+    <div class="bar-label">
+      <span class="type">{{ b.type }}{% if b.role_family is defined %} ({{ b.role_family }}){% endif %}</span>
+      <span class="num">{{ "%.1f"|format(b.contribution) }}</span>
+    </div>
+    <div class="bar"><span style="width: {{ "%.1f"|format(100 * b.contribution / c.contributions[0].contribution) }}%"></span></div>
+    <div class="receipt">{{ b.occurred_at }}: {{ b.summary }}</div>
+    <div class="receipt muted">{{ b.url }} (synthetic receipt, does not resolve)</div>
+    {% if b.postings is defined %}
+    <ul class="postings">
+      {% for p in b.postings %}<li>{{ p.title }} <span class="muted">posted {{ p.posted_at }}, {{ p.url }} (synthetic receipt, does not resolve)</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </li>
+{% endfor %}
+</ul>
+<p>{% for d in dates if d != date %}<a href="../{{ d }}/{{ c.domain }}.html">The same account on {{ d }}</a>. {% endfor %}<a href="../index.html">All accounts</a>.</p>
+{% endblock %}

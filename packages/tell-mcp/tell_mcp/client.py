@@ -15,6 +15,9 @@ always come from the static files, which the service never replaces.
 A missing file (HTTP 404) is ``None``: tell does not publish that domain or watchlist.
 Every other failure (DNS, timeout, 5xx, a body that is not a JSON object) raises
 :class:`TellError` with a one-line message fit to show an agent.
+
+With ``TELL_DEMO`` set, every read is answered from the packaged synthetic demo
+(:mod:`tell_mcp.demo`) by :class:`DemoTransport`: no socket is opened and no key is used.
 """
 
 from __future__ import annotations
@@ -27,12 +30,14 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
-from tell_mcp import __version__
+from tell_mcp import __version__, demo
 
 __all__ = [
     "DEFAULT_BASE_URL",
+    "DEMO_BASE_URL",
     "TIMEOUT_S",
     "USER_AGENT",
+    "DemoTransport",
     "TellClient",
     "TellError",
     "normalize_domain",
@@ -41,6 +46,9 @@ __all__ = [
 
 DEFAULT_BASE_URL = "https://karank2512.github.io/tell-data"
 """Public GitHub Pages root of the ``tell-data`` repo (``TELL_BASE_URL``)."""
+
+DEMO_BASE_URL = "https://demo.tell.example"
+"""The base URL of demo mode, on a reserved name; :class:`DemoTransport` answers for it."""
 
 TIMEOUT_S = 20.0
 USER_AGENT = f"tell-mcp/{__version__.rsplit('.', 1)[0]} (+https://github.com/karank2512/tell-ai)"
@@ -83,11 +91,36 @@ def normalize_slug(value: str) -> str:
     return slug
 
 
+def _demo_date(value: str) -> str:
+    """The snapshot ``TELL_DEMO`` asks for: ``1``, ``true`` and ``latest`` are the newest."""
+    text = value.strip().lower()
+    if text in ("1", "true", "latest"):
+        return demo.DEFAULT_DATE
+    if text not in demo.DATES:
+        msg = f"TELL_DEMO={value!r} is not a demo snapshot: use latest, {' or '.join(demo.DATES)}"
+        raise TellError(msg)
+    return text
+
+
+class DemoTransport(httpx.AsyncBaseTransport):
+    """Answers ``GET /api/v0/<path>`` from the packaged demo snapshot of ``date``; else 404."""
+
+    def __init__(self, date: str) -> None:
+        self.date = date
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        prefix, _, path = request.url.path.partition("/api/v0/")
+        data = demo.read(self.date, path) if request.method == "GET" and not prefix else None
+        if data is None:
+            return httpx.Response(404)
+        return httpx.Response(200, content=data, headers={"content-type": "application/json"})
+
+
 class TellClient:
     """Reads tell's published JSON; one short-lived ``httpx.AsyncClient`` per call.
 
-    ``transport`` exists for tests (an ``httpx.MockTransport``); production code leaves it
-    ``None``. respx-based tests patch httpx globally and need nothing.
+    ``transport`` exists for the demo and for tests (an ``httpx.MockTransport``); otherwise it
+    is ``None``. respx-based tests patch httpx globally and need nothing.
     """
 
     def __init__(
@@ -107,8 +140,14 @@ class TellClient:
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> TellClient:
-        """Build from ``TELL_BASE_URL``, ``TELL_API_KEY`` and ``TELL_API_URL``."""
+        """Build from ``TELL_BASE_URL``, ``TELL_API_KEY`` and ``TELL_API_URL``.
+
+        ``TELL_DEMO`` overrides all three. An unknown value raises :class:`TellError` rather than
+        reading real data someone believes is synthetic.
+        """
         env = os.environ if environ is None else environ
+        if env.get("TELL_DEMO"):
+            return cls(DEMO_BASE_URL, transport=DemoTransport(_demo_date(env["TELL_DEMO"])))
         return cls(
             base_url=env.get("TELL_BASE_URL") or None,
             api_key=env.get("TELL_API_KEY") or None,
@@ -116,6 +155,11 @@ class TellClient:
         )
 
     # --- public reads -------------------------------------------------------------------------
+
+    @property
+    def demo(self) -> bool:
+        """True when every read comes from the packaged synthetic demo."""
+        return isinstance(self._transport, DemoTransport)
 
     @property
     def uses_api(self) -> bool:

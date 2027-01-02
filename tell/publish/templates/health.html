@@ -2,12 +2,12 @@
 {% block title %}tell run health{% endblock %}
 {% block content %}
 {% if h.stale_sources %}
-<div class="banner stale">Stale: {{ h.stale_sources|join(", ") }} (no successful run in 24 hours).</div>
+<div class="banner stale">At {{ snapshot.generated_label }}: stale: {{ h.stale_sources|join(", ") }} (no successful run in the 24 hours before that).</div>
 {% else %}
-<div class="banner ok">All sources that run have succeeded in the last 24 hours.</div>
+<div class="banner ok">At {{ snapshot.generated_label }}: every source that runs had succeeded in the 24 hours before that.</div>
 {% endif %}
 <h1>Run health</h1>
-<p class="muted">Generated {{ h.generated_at }}. Freshness p95 across collectors: {{ fmt_hours(h.freshness_p95_h) }}.</p>
+<p class="muted">Generated {{ h.generated_at }}. The 24-hour and 7-day columns are windows ending at that time. Freshness p95 across collectors: {{ fmt_hours(h.freshness_p95_h) }}.</p>
 <table class="list">
   <thead><tr><th>Source</th><th>Status</th><th>Last successful run</th><th class="num">Success 7d</th><th class="num">Fetched 24h</th><th class="num">Inserted 24h</th><th class="num">Freshness p95</th></tr></thead>
   <tbody>
@@ -24,5 +24,5 @@
   {% endfor %}
   </tbody>
 </table>
-<p class="muted">Freshness is the 95th percentile of the delay between when something happened and when tell saw it, over the last 24 hours of events. JSON: <a href="api/v0/health.json">api/v0/health.json</a>.</p>
+<p class="muted">Freshness is the 95th percentile of the delay between when something happened and when tell saw it, over the 24 hours of events before the generation time. JSON: <a href="api/v0/health.json">api/v0/health.json</a>.</p>
 {% endblock %}

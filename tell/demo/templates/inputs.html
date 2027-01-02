@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Inputs: tell synthetic demo{% endblock %}
+{% block content %}
+<h1>Inputs</h1>
+<p>Everything the demo knows. An input counts on a date once it has occurred by then. The source policy, the decay and the gate then run as shipped. Hiring spikes are entered as tell's detector reports them, so the demo does not show the detection itself.</p>
+{% for a in accounts %}
+<h2>{{ a.name }} <span class="muted">{{ a.domain }}</span></h2>
+<p class="muted">Coverage note <code>{{ a.coverage_note }}</code>, {{ a.open_postings }} open postings recorded{% if a.edgar_cik %}, SEC CIK {{ a.edgar_cik }}{% endif %}.</p>
+<div class="scroll">
+<table class="list">
+<thead><tr><th>Date</th><th>Source</th><th>Input</th><th>Receipt (synthetic, does not resolve)</th></tr></thead>
+<tbody>
+{% for i in a.inputs %}
+<tr>
+  <td>{{ i.occurred_at[:10] }}</td>
+  <td>{{ i.source }}<br><span class="muted">{{ i.type }}</span></td>
+  <td>{% if i.payload.new7 is defined %}{{ i.payload.new7 }} new {{ i.payload.role_family }} roles in 7 days against a baseline of {{ i.payload.base }}{% elif i.payload.total_offering_amount is defined %}Form D, ${{ "{:,}".format(i.payload.total_offering_amount) }} offering{% elif "items" in i.payload %}8-K Item {{ i.payload["items"]|join(", ") }}{% else %}{{ i.payload.title }}{% endif %}</td>
+  <td class="receipt muted">{{ i.url }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endfor %}
+{% endblock %}
