@@ -164,8 +164,14 @@ export UV_PROJECT_ENVIRONMENT=$HOME/.venvs/tell   # ADR 0011
 uv run pytest tests/mcp -q                        # respx-served fixtures, no network
 uv run ruff check packages/tell-mcp tests/mcp
 uv run mypy --strict packages/tell-mcp/tell_mcp tests/mcp
+make mcp-wheel                                    # build the wheel, compare it with the source
 ```
 
 The tests live in `tests/mcp/` so the root `pytest` run collects them; their fixtures
 (`packages/tell-mcp/tests/fixtures/api/v0/`) were rendered from the publish scenario plus
 one hand-written company, and a test validates every one against the published schemas.
+
+Those tests import the source tree, not the package people install. `make mcp-wheel`, and the
+same step in CI, builds the wheel and runs `scripts/check_mcp_wheel.py` on it: matching
+versions, every package file byte for byte, the same tool descriptions and results as the
+source (the feed credit included), and a short session over stdio. It publishes nothing.

@@ -1,4 +1,4 @@
-.PHONY: dev dev-down test lint fmt migrate refresh-fixtures env
+.PHONY: dev dev-down test lint fmt migrate mcp-wheel refresh-fixtures env
 
 # Where uv keeps the project environment. On macOS, iCloud Drive's Desktop & Documents
 # sync marks every file under a dot-directory as hidden, and CPython 3.12 skips hidden
@@ -50,6 +50,15 @@ fmt:
 
 migrate:
 	uv run alembic upgrade head
+
+# Build the tell-mcp wheel into a temporary directory and compare it with the source tree, as
+# CI does. The build needs hatchling: from uv's cache, else downloaded. Nothing is published.
+mcp-wheel:
+	@dir=$$(mktemp -d); status=0; \
+	uv build --package tell-mcp --out-dir "$$dir" \
+	  && uv run python scripts/check_mcp_wheel.py "$$dir"/tell_mcp-*.whl || status=$$?; \
+	rm -rf "$$dir"; \
+	exit $$status
 
 # No automated recorder exists: fixtures were recorded (or, for EDGAR, hand-crafted) once and
 # frozen. Re-recording is a supervised, manual, polite procedure: docs/CUTOVER_CHECKLIST.md

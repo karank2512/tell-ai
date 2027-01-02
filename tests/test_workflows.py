@@ -677,6 +677,7 @@ def test_ci_service_container_and_gates() -> None:
         "uv run alembic upgrade head",
         "--cov-fail-under=80",
         "scripts/check_coverage.py",
+        "scripts/check_mcp_wheel.py",
     ):
         _index(steps, needle)
     assert _index(steps, "alembic upgrade head") < _index(steps, "--cov-fail-under=80")
