@@ -31,15 +31,25 @@ Restart the app and ask: *"Which of these ten domains are in market and why?"*
 
 | Tool | Input | Output |
 | --- | --- | --- |
-| `watch_accounts` | `domains`, `watchlist` | v0: the intake form link prefilled with the domains; the watchlist appears after the nightly job |
-| `in_market` | `watchlist`, `since_days` (7), `min_score` (6.0), `families` | `[{domain, name, score, heat, top_contributions[:3]}]`, highest score first |
-| `explain` | `domain` | Every contribution with its receipt URL, plus "why not higher" (signals that decayed in the last 30 days) |
-| `events` | `domain`, `since`, `types` | Contributions and counted postings, newest first, at most 200, each with a URL |
-| `coverage` | `domains` | Per domain: job board, SEC CIK, news feed, or "not monitored" |
+| `watch_accounts` | `domains`, `watchlist` | v0: a request form link prefilled with the domains. Nothing changes until a maintainer accepts it by hand; the default form is a public GitHub issue |
+| `in_market` | `watchlist`, `since_days` (7), `min_score` (6.0), `families` | `{watchlist, as_of, snapshot, filters, accounts, not_in_market}`: `accounts` is `[{domain, name, score, heat, as_of, top_contributions[:3]}]`, highest score first; `not_in_market` gives the reason for every other account |
+| `explain` | `domain` | Every contribution with its receipt URL, plus "why not higher" (signals that decayed in the 30 days before `as_of`) and `snapshot` |
+| `events` | `domain`, `since`, `types` | Contributions and counted postings, newest first, at most 200, each with a URL, and `snapshot` |
+| `coverage` | `domains` | `{snapshot, domains}`, per domain: job board, SEC CIK, news feed and what is `missing` and why, or "not monitored" |
 
 Prompt `why_now_email(domain)`: the two-sentence "why now" for an outreach email, built from
 the top two signals with their receipt URLs. Tool descriptions ask the agent to cite the
 `url` of every signal it mentions and to call `explain` before writing outreach copy.
+
+## Is the data current?
+
+tell serves a published snapshot, not live data. Every read tool returns `snapshot`, with
+`status` (`current`, `stale`, `paused`, `demo` or `unknown`), `as_of`, `generated_at`, `age_days`
+and a `notice` the agent can repeat. A snapshot generated more than 24 hours ago is `stale`; one
+published while collection is switched off is `paused`. In both cases the scores are historical:
+give the date.
+
+Version 0.1.0 predates `snapshot`; there `in_market` and `coverage` return bare lists.
 
 ## Configuration
 
@@ -55,8 +65,8 @@ the top two signals with their receipt URLs. Tool descriptions ask the agent to 
 - `in_market` reads public watchlists only (`api/v0/watchlists/{slug}.json`).
 - `events` has no raw event endpoint to read: it lists the scored contributions and the
   counted postings behind them.
-- Data refreshes with each ingest run (four a day); a domain quiet for 180 days has no file
-  and reads as "not monitored".
+- The data is a published snapshot; check `snapshot.status`. A domain quiet for 180 days has no
+  file and reads as "not monitored".
 
 When the FastAPI service is deployed, setting `TELL_API_KEY` and `TELL_API_URL` switches
 company and watchlist reads to it without any other change.

@@ -13,7 +13,7 @@ import asyncio
 import copy
 import json
 import re
-from collections.abc import Coroutine, Iterator
+from collections.abc import Coroutine
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -43,11 +43,9 @@ from tell_mcp.client import (
     normalize_slug,
 )
 from tell_mcp.server import ToolError
+from tests.mcp.conftest import BASE, FIXTURES
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-FIXTURES = REPO_ROOT / "packages" / "tell-mcp" / "tests" / "fixtures"
 API = FIXTURES / "api" / "v0"
-BASE = "https://tell-data.test/site"
 API_URL = "https://api.tell.test"
 
 
@@ -62,40 +60,6 @@ def _company(domain: str) -> dict[str, Any]:
 
 def run[T](coro: Coroutine[Any, Any, T]) -> T:
     return asyncio.run(coro)
-
-
-def _serve_fixture(request: httpx.Request) -> httpx.Response:
-    path = request.url.path.removeprefix(urlsplit(BASE).path)
-    file = FIXTURES / path.lstrip("/")
-    if not path.startswith("/api/v0/") or not file.is_file():
-        return httpx.Response(404, text="Not Found")
-    return httpx.Response(
-        200, content=file.read_bytes(), headers={"content-type": "application/json"}
-    )
-
-
-@pytest.fixture
-def overrides() -> dict[str, httpx.Response]:
-    """Responses that replace the fixture tree for one test, by path under ``BASE``."""
-    return {}
-
-
-@pytest.fixture
-def site(
-    monkeypatch: pytest.MonkeyPatch, overrides: dict[str, httpx.Response]
-) -> Iterator[respx.MockRouter]:
-    """The static API at ``BASE``, served from the fixtures; everything else 404s."""
-    monkeypatch.setenv("TELL_BASE_URL", BASE)
-
-    def serve(request: httpx.Request) -> httpx.Response:
-        path = request.url.path.removeprefix(urlsplit(BASE).path)
-        if path in overrides:
-            return overrides[path]
-        return _serve_fixture(request)
-
-    with respx.mock(assert_all_called=False) as router:
-        router.get(url__startswith=BASE).mock(side_effect=serve)
-        yield router
 
 
 # --- fixtures follow the published contract ---------------------------------------------------
@@ -306,7 +270,11 @@ def test_watch_accounts_returns_the_prefilled_issue_form() -> None:
     assert query["title"] == ["Watch these domains: Q4 Pipeline"]
     assert "Q4 Pipeline" in query["notes"][0]
     assert "+" not in link  # spaces are %20, which GitHub's form prefill decodes
-    assert "nightly job" in out["message"]
+    message = out["message"]
+    assert "Nothing changes until a maintainer accepts the request by hand" in message
+    assert "promises no pickup time" in message
+    assert "anyone can see the domains submitted there" in message
+    assert "only if its owner asked to publish it" in message
 
 
 def test_watch_accounts_uses_the_intake_form_with_placeholders(
@@ -319,6 +287,7 @@ def test_watch_accounts_uses_the_intake_form_with_placeholders(
     assert out["form_url"] == (
         "https://forms.test/viewform?entry.1=acme.com%0Abeta.io&entry.2=my%20list"
     )
+    assert "public GitHub issue" not in out["message"]  # nothing is known about that form
 
 
 def test_intake_link_appends_values_without_placeholders() -> None:
@@ -351,11 +320,23 @@ def test_watch_accounts_rejects_bad_input(domains: list[str], watchlist: str, me
 
 
 def test_in_market_defaults_filter_and_sort(site: respx.MockRouter) -> None:
-    rows = run(srv.in_market("pilot"))
+    out = run(srv.in_market("pilot"))
+    assert set(out) == {
+        "watchlist",
+        "as_of",
+        "snapshot",
+        "filters",
+        "accounts",
+        "not_in_market",
+    }
+    assert (out["watchlist"], out["as_of"]) == ("pilot", "2026-10-06")
+    assert out["snapshot"]["status"] == "current"
+    assert out["filters"] == {"since_days": 7, "min_score": 6.0, "families": None}
+    rows = out["accounts"]
     # greenhouse-fixture.test scores 2.7 (< 6.0) and drops out.
     assert [r["domain"] for r in rows] == ["examplerobotics.example", "quillstone.example"]
     assert [r["score"] for r in rows] == [27.7, 7.5]
-    assert set(rows[0]) == {"domain", "name", "score", "heat", "top_contributions"}
+    assert set(rows[0]) == {"domain", "name", "score", "heat", "as_of", "top_contributions"}
     assert rows[0]["heat"] == 100
     for row in rows:
         assert 1 <= len(row["top_contributions"]) <= 3
@@ -363,26 +344,35 @@ def test_in_market_defaults_filter_and_sort(site: respx.MockRouter) -> None:
             assert c["url"].startswith("https://")
             assert "postings" not in c
     assert len(rows[1]["top_contributions"]) == 3  # quillstone has five
+    assert out["not_in_market"] == [
+        {
+            "domain": "greenhouse-fixture.test",
+            "name": "Greenhouse Fixture",
+            "score": 2.7,
+            "reason": "score 2.7 is below min_score 6.0",
+        }
+    ]
 
 
 def test_in_market_since_days_uses_the_top_contribution(site: respx.MockRouter) -> None:
     # as_of 2026-10-06: robotics' top signal is 2026-10-01, quillstone's 2026-10-03.
-    rows = run(srv.in_market("pilot", since_days=3))
+    rows = run(srv.in_market("pilot", since_days=3))["accounts"]
     assert [r["domain"] for r in rows] == ["quillstone.example"]
-    assert run(srv.in_market("pilot", since_days=2)) == []
+    assert run(srv.in_market("pilot", since_days=2))["accounts"] == []
 
 
 def test_in_market_min_score_and_families(site: respx.MockRouter) -> None:
-    rows = run(srv.in_market("Pilot", min_score=0))
+    rows = run(srv.in_market("Pilot", min_score=0))["accounts"]
     assert [r["domain"] for r in rows] == [
         "examplerobotics.example",
         "quillstone.example",
         "greenhouse-fixture.test",
     ]
-    sales = run(srv.in_market("pilot", min_score=0, families=["Sales"]))
+    sales = run(srv.in_market("pilot", min_score=0, families=["Sales"]))["accounts"]
     assert [r["domain"] for r in sales] == ["greenhouse-fixture.test"]
-    assert run(srv.in_market("pilot", min_score=0, families=["engineering"])) == []
-    assert run(srv.in_market("pilot", min_score=50)) == []
+    engineering = run(srv.in_market("pilot", min_score=0, families=["engineering"]))
+    assert engineering["accounts"] == []
+    assert run(srv.in_market("pilot", min_score=50))["accounts"] == []
 
 
 def _growth_watchlist() -> dict[str, Any]:
@@ -455,8 +445,10 @@ def test_explain_unknown_domain_is_not_monitored(site: respx.MockRouter) -> None
     assert out == {
         "domain": "unknown.example",
         "monitored": False,
+        "snapshot": out["snapshot"],
         "message": out["message"],
     }
+    assert (out["snapshot"]["status"], out["snapshot"]["as_of"]) == ("current", None)
     assert "cannot see" in out["message"]
     with pytest.raises(ToolError, match="not a company domain"):
         run(srv.explain("nope"))
@@ -470,6 +462,7 @@ def test_events_lists_contributions_and_postings_newest_first(site: respx.MockRo
     assert out["monitored"] is True
     assert "v0 limitation" in out["note"]
     assert out["truncated"] is False
+    assert out["snapshot"]["status"] == "current"
     found = out["events"]
     dates = [e["occurred_at"] for e in found]
     assert dates == sorted(dates, reverse=True)
@@ -520,10 +513,10 @@ def test_events_unknown_domain_and_truncation(site: respx.MockRouter) -> None:
 
 
 def test_coverage_is_honest_per_domain(
-    site: respx.MockRouter, overrides: dict[str, httpx.Response]
+    site: respx.MockRouter, overrides: dict[str, httpx.Response | Exception]
 ) -> None:
     overrides["/api/v0/companies/broken.example.json"] = httpx.Response(503)
-    rows = run(
+    out = run(
         srv.coverage(
             [
                 "northwind.example",
@@ -536,6 +529,9 @@ def test_coverage_is_honest_per_domain(
             ]
         )
     )
+    assert set(out) == {"snapshot", "domains"}
+    assert (out["snapshot"]["status"], out["snapshot"]["as_of"]) == ("current", "2026-10-06")
+    rows = out["domains"]
     by = {r["domain"]: r for r in rows}
     assert [r["domain"] for r in rows][:5] == [
         "northwind.example",
@@ -552,10 +548,15 @@ def test_coverage_is_honest_per_domain(
         True,
     )
     assert nw["board"] == "lever:northwind-example"
-    assert "all monitored" in nw["note"]
+    assert nw["note"] == srv.NOTHING_MISSING
+    assert nw["missing"] == []
     gh = by["greenhouse-fixture.test"]
     assert (gh["has_board"], gh["has_cik"], gh["has_feed"]) == (True, False, False)
     assert "Form D" in gh["note"]
+    assert gh["missing"] == [
+        {"signal": "funding", "reason": "no_sec_cik"},
+        {"signal": "news", "reason": "no_feed_or_news_event_on_record"},
+    ]
     rb = by["examplerobotics.example"]
     assert (rb["has_board"], rb["board"], rb["has_cik"], rb["cik"]) == (
         False,
@@ -582,6 +583,8 @@ def test_coverage_limits_the_batch() -> None:
 def test_coverage_row_tolerates_missing_sources() -> None:
     row = srv.coverage_row("acme.com", {"name": "Acme"})
     assert (row["has_board"], row["has_cik"], row["has_feed"]) == (False, False, False)
+    assert [m["signal"] for m in row["missing"]] == ["hiring_velocity", "funding", "news"]
+    assert "coverage_note" not in row
 
 
 # --- why_now_email prompt -----------------------------------------------------------------------
@@ -601,7 +604,7 @@ def test_why_now_prompt_inlines_the_top_two_receipts(site: respx.MockRouter) -> 
 
 
 def test_why_now_prompt_without_data(
-    site: respx.MockRouter, overrides: dict[str, httpx.Response]
+    site: respx.MockRouter, overrides: dict[str, httpx.Response | Exception]
 ) -> None:
     assert "do not invent one" in run(srv.why_now_email("unknown.example"))
     assert "Ask the user" in run(srv.why_now_email("nope"))
