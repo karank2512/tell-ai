@@ -2,10 +2,13 @@
 
 One pass, in this order, inside the caller's transaction:
 
-1. **Archive.** :func:`tell.publish.data_repo.archive_events` writes every event with
-   ``observed_at`` older than 180 days to its ``tell-data`` file
-   ``events/YYYY/MM/DD.jsonl`` (append-only, ``fsync``-ed) and returns the ids now on
-   disk. If any file cannot be read or written it raises, and nothing is deleted.
+1. **Archive.** :func:`tell.publish.data_repo.archive_events_report` writes every event
+   with ``observed_at`` older than 180 days to its ``tell-data`` file
+   ``events/YYYY/MM/DD.jsonl`` (append-only, ``fsync``-ed) and reports the ids now on
+   disk. If any file cannot be read or written it raises, and nothing is deleted. An event
+   the source policy holds (:mod:`tell.ops.source_eligibility`) is neither archived nor
+   reported as archived, so the next step never deletes it, whatever its age; it is
+   counted as ``events_held``.
 2. **Delete archived events.** Only ids the archive returned, and only while still
    older than the cutoff, are deleted. Events still referenced by a ``signals`` row are
    **kept**: ``signals.event_id`` is a foreign key, and signals (with the ``scores``
@@ -33,7 +36,7 @@ from sqlalchemy.orm import Session
 
 from tell.collectors.base import iso_utc
 from tell.models import EventRow, PostingObservation, Signal
-from tell.publish.data_repo import archive_events
+from tell.publish.data_repo import archive_events_report
 
 __all__ = [
     "DELETE_BATCH",
@@ -65,6 +68,8 @@ class PruneResult:
     events_deleted: int
     events_kept: int
     """Archived events left in the database because a ``signals`` row references them."""
+    events_held: int
+    """Events older than the cutoff that the source policy holds: not archived, not deleted."""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -74,6 +79,7 @@ class PruneResult:
             "events_archived": self.events_archived,
             "events_deleted": self.events_deleted,
             "events_kept": self.events_kept,
+            "events_held": self.events_held,
         }
 
 
@@ -87,7 +93,7 @@ def _delete_archived(session: Session, ids: list[str], cutoff: datetime) -> int:
     for start in range(0, len(ids), DELETE_BATCH):
         chunk = ids[start : start + DELETE_BATCH]
         referenced = select(Signal.event_id).where(Signal.event_id.in_(chunk))
-        # archive_events just loaded every old event into the session; the deleted rows
+        # archive_events_report just loaded every old event into the session; the deleted rows
         # are never read again, so skip ORM synchronization (no identity-map pass, no
         # RETURNING of up to DELETE_BATCH ids).
         stmt = (
@@ -120,7 +126,8 @@ def prune(
         raise ValueError(msg)
     event_cutoff = now - event_retention
     observation_cutoff = now - observation_retention
-    archived = list(dict.fromkeys(archive_events(session, out_dir, event_cutoff)))
+    report = archive_events_report(session, out_dir, event_cutoff)
+    archived = list(dict.fromkeys(report.archived))
     events_deleted = _delete_archived(session, archived, event_cutoff)
     observations_deleted = _rowcount(
         session,
@@ -136,4 +143,5 @@ def prune(
         events_archived=len(archived),
         events_deleted=events_deleted,
         events_kept=len(archived) - events_deleted,
+        events_held=report.held,
     )

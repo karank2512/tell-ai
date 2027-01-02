@@ -190,8 +190,8 @@ def db_session(engine: Engine) -> Iterator[Session]:
 
 # --- news source plan ----------------------------------------------------------------------------
 # The production news plan fetches no Google News and only permitted company feeds, and
-# ``PERMITS`` is empty. Tests of collector mechanics (parsing, budgets, blocks, the CLI) run the
-# collector under a plan that allows everything. ``tests/collectors/test_news_policy.py`` opts
+# ``PERMITS`` has one entry. Tests of collector mechanics (parsing, budgets, blocks, the CLI) run
+# the collector under a plan that allows everything. ``tests/collectors/test_news_policy.py`` opts
 # out with the ``production_news_plan`` marker and covers the real plan.
 
 
@@ -218,12 +218,13 @@ def _full_news_plan(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPa
         monkeypatch.setattr(news, "news_fetch_plan", lambda *a, **k: _FullNewsPlan())
 
 
-# --- source eligibility in scoring ---------------------------------------------------------------
-# Fresh scoring reads only rows the source policy calls eligible (``classify_event``). Most scoring
-# tests build rows from a ``synthetic`` source or unmarked news payloads to exercise decay, receipts
-# and crossings, so they run under a policy that calls every row independent.
-# ``tests/signals/test_source_policy_scoring.py`` opts out with the ``production_source_policy``
-# marker and covers the real policy.
+# --- source eligibility in scoring and exports ----------------------------------------------------
+# Fresh scoring and the ``tell-data`` JSONL writers take only rows the source policy calls eligible
+# (``classify_event``). Most scoring, publish and prune tests build rows from a ``synthetic`` source
+# or unmarked news payloads to exercise decay, receipts, crossings and the file format, so they run
+# under a policy that calls every row independent. ``tests/signals/test_source_policy_scoring.py``
+# and ``tests/publish/test_source_policy_exports.py`` opt out with the ``production_source_policy``
+# marker and cover the real policy.
 
 
 def _every_row_eligible(*_: object, **__: object) -> Decision:
@@ -233,5 +234,6 @@ def _every_row_eligible(*_: object, **__: object) -> Decision:
 @pytest.fixture(autouse=True)
 def _all_sources_eligible(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     if request.node.get_closest_marker("production_source_policy") is None:
-        scoring = importlib.import_module("tell.signals.scoring")
-        monkeypatch.setattr(scoring, "classify_event", _every_row_eligible)
+        for name in ("tell.signals.scoring", "tell.publish.data_repo"):
+            module = importlib.import_module(name)
+            monkeypatch.setattr(module, "classify_event", _every_row_eligible)

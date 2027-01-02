@@ -8,9 +8,10 @@ Layout under the ``tell-data`` checkout (``out_dir``)::
 Events
 ======
 
-``events/YYYY/MM/DD.jsonl`` holds every ``events`` row *observed* on that UTC day, one
-JSON object per line with every column (:data:`EVENT_COLUMNS`, in DDL order; datetimes
-ISO 8601 UTC, ``magnitude`` as a JSON number). The files are append-only:
+``events/YYYY/MM/DD.jsonl`` holds the ``events`` rows *observed* on that UTC day that the
+source policy lets out, one JSON object per line with every column (:data:`EVENT_COLUMNS`,
+in DDL order; datetimes ISO 8601 UTC, ``magnitude`` as a JSON number). The files are
+append-only:
 
 * a run adds only the ``event_id`` values missing from the file, in
   ``(observed_at, event_id)`` order, and never rewrites, reorders or removes a line;
@@ -22,6 +23,13 @@ ISO 8601 UTC, ``magnitude`` as a JSON number). The files are append-only:
 The same writer is the 180-day archive the prune job (Phase 9) moves old events into:
 :func:`archive_events` writes events older than a cutoff to their observed-day files and
 returns the ids that are now safely on disk, so prune deletes only those.
+
+``tell-data`` is public, so a row that :func:`tell.ops.source_eligibility.classify_event`
+does not call eligible is **held**: it is dropped before either writer looks at the day
+file. It gets no line and no ``raw_ref``, and its id is never returned, not even when an
+earlier run already put its line in the file, so prune never deletes it. It stays in the
+database unchanged; if the policy clears it later, the next archive pass past the cutoff
+writes it. Both writers report how many rows they held.
 
 Snapshots
 =========
@@ -39,7 +47,7 @@ import os
 import re
 import shutil
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -51,12 +59,15 @@ from sqlalchemy.orm.attributes import set_committed_value
 
 from tell.collectors.base import iso_utc, utcnow
 from tell.models import AtsBoard, Company, EventRow, Posting
+from tell.ops.source_eligibility import classify_event
 
 __all__ = [
     "EVENT_COLUMNS",
     "SNAPSHOT_RETENTION_DAYS",
+    "ArchiveReport",
     "JsonlWrite",
     "archive_events",
+    "archive_events_report",
     "event_record",
     "events_path",
     "prune_snapshots",
@@ -100,7 +111,21 @@ class JsonlWrite:
     written: list[str]
     """Event ids appended by this call, in file order."""
     present: list[str]
-    """Event ids of the call's input that are now in the file (written or already there)."""
+    """Publishable event ids of the call's input now in the file (written or already there)."""
+    held: int = 0
+    """The day's rows the source policy keeps out of the file."""
+
+
+@dataclass(frozen=True)
+class ArchiveReport:
+    """Outcome of one :func:`archive_events_report` pass over the events before a cutoff."""
+
+    archived: list[str]
+    """Publishable event ids now on disk, oldest first."""
+    held: int
+    """Rows older than the cutoff that the source policy keeps out of the archive."""
+    files: dict[str, list[str]]
+    """``archived`` by day file, each path relative to ``out_dir``."""
 
 
 # --- paths --------------------------------------------------------------------------------
@@ -152,6 +177,11 @@ def event_record(row: EventRow, *, raw_ref: str | None = None) -> dict[str, Any]
 
 def _dumps(obj: Mapping[str, Any]) -> str:
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+
+
+def _publishable(row: EventRow) -> bool:
+    """Whether the source policy lets this row into the public archive; a held row is not."""
+    return classify_event(row.source, row.type, row.url, row.payload).eligible
 
 
 def read_event_ids(path: Path) -> list[str]:
@@ -249,11 +279,11 @@ def _day_bounds(day: date) -> tuple[datetime, datetime]:
 
 
 def write_events_jsonl(session: Session, out_dir: Path, day: date) -> JsonlWrite:
-    """Append every event observed on UTC ``day`` that the day's file lacks.
+    """Append every publishable event observed on UTC ``day`` that the day's file lacks.
 
     Idempotent: a rerun appends nothing; a later run the same day appends only the
-    events observed since. Fills ``events.raw_ref`` where it was empty. Flushes the
-    session; never commits.
+    events observed since. Fills ``events.raw_ref`` where it was empty. Rows the source
+    policy holds are only counted (``held``). Flushes the session; never commits.
     """
     start, end = _day_bounds(day)
     rows = list(
@@ -263,10 +293,11 @@ def write_events_jsonl(session: Session, out_dir: Path, day: date) -> JsonlWrite
             .order_by(EventRow.observed_at, EventRow.event_id)
         )
     )
-    result, refs = _append(out_dir, day, rows)
+    publishable = [row for row in rows if _publishable(row)]
+    result, refs = _append(out_dir, day, publishable)
     _stamp_raw_refs(session, refs)
     session.flush()
-    return result
+    return replace(result, held=len(rows) - len(publishable))
 
 
 def _by_observed_day(rows: Iterable[EventRow]) -> Iterator[tuple[date, list[EventRow]]]:
@@ -284,12 +315,19 @@ def _by_observed_day(rows: Iterable[EventRow]) -> Iterator[tuple[date, list[Even
 
 
 def archive_events(session: Session, out_dir: Path, older_than: datetime) -> list[str]:
-    """Write every event with ``observed_at < older_than`` to its observed-day file.
+    """The ids :func:`archive_events_report` put, or found, on disk."""
+    return archive_events_report(session, out_dir, older_than).archived
 
-    Returns the ids of those events that are now on disk (appended by this call or
+
+def archive_events_report(session: Session, out_dir: Path, older_than: datetime) -> ArchiveReport:
+    """Write every publishable event with ``observed_at < older_than`` to its day file.
+
+    Reports the ids of those events that are now on disk (appended by this call or
     already archived by an earlier nightly publish), ``fsync``-ed, so the prune job can
-    delete exactly these rows after this function returns. Raises (and returns nothing)
-    when any file cannot be read or written. Flushes; never commits.
+    delete only these rows after this function returns. Rows the source policy holds are
+    counted and never reported as archived, even when the file already has their line.
+    Raises (and reports nothing) when any file cannot be read or written. Flushes; never
+    commits.
     """
     if older_than.tzinfo is None or older_than.utcoffset() is None:
         msg = f"older_than must be timezone-aware, got naive {older_than!r}"
@@ -300,16 +338,22 @@ def archive_events(session: Session, out_dir: Path, older_than: datetime) -> lis
         .order_by(EventRow.observed_at, EventRow.event_id)
         .execution_options(yield_per=2000)
     )
-    archived: list[str] = []
+    files: dict[str, list[str]] = {}
+    held = 0
     stamps: list[tuple[EventRow, str]] = []
     for day, rows in _by_observed_day(session.scalars(stmt)):
-        result, refs = _append(out_dir, day, rows)
+        publishable = [row for row in rows if _publishable(row)]
+        held += len(rows) - len(publishable)
+        if not publishable:
+            continue
+        result, refs = _append(out_dir, day, publishable)
         stamps.extend(refs)
-        archived.extend(result.present)
+        files[_relative(out_dir, result.path)] = result.present
     # Stamped after the streaming cursor is exhausted, never interleaved with its fetches.
     _stamp_raw_refs(session, stamps)
     session.flush()
-    return archived
+    archived = [event_id for ids in files.values() for event_id in ids]
+    return ArchiveReport(archived=archived, held=held, files=files)
 
 
 # --- snapshots ------------------------------------------------------------------------------
