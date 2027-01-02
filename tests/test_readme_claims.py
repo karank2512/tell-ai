@@ -20,6 +20,12 @@ _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _RATE = re.compile(r"\d%|\b[01]\.\d{2,}")
 _DENOMINATOR = re.compile(r"\bN=\d|\d of (the )?\d|\d/\d|\b\d+-(company|row)\b")
 _EFFECT = re.compile(r"\b(works|predicts|leads to)\b")
+_BUYING_PREDICTION = re.compile(
+    r"\b(about|going|ready|likely|set|poised) to (buy|purchase)\b"
+    r"|\b(will|must) (\w+ )?(buy|purchase)\b"
+    r"|\b(means?|predicts?|shows?|proves?) [^.!?\n]{0,60}\b(buy|buys|buying|purchases?)\b",
+    re.IGNORECASE,
+)
 
 NEGATED = ('never "the signal works"',)
 """The sentences that may say a signal works, because they say it must not be claimed."""
@@ -47,6 +53,15 @@ def _claims_an_effect(text: str) -> list[str]:
         if "signal" in sentence.lower()
         and _EFFECT.search(sentence)
         and not any(allowed in sentence for allowed in NEGATED)
+    ]
+
+
+def _buying_predictions(text: str) -> list[str]:
+    """Sentences that say what a company is going to buy."""
+    return [
+        sentence
+        for sentence in re.split(r"(?<=[.!?])\s+|\n", text)
+        if _BUYING_PREDICTION.search(sentence)
     ]
 
 
@@ -80,7 +95,18 @@ def test_opt_out_is_described_as_checked_by_a_maintainer() -> None:
     assert "a maintainer checks" in _line("`Opt out: <domain>`")
 
 
-@pytest.mark.parametrize("stale", ["first supervised runs", "Numbers that exist today"])
+def test_news_storage_claim_names_the_metadata_kept_beside_the_article() -> None:
+    """``derive_events`` also stores the category, the rule, the match and the feed URL."""
+    for row in (_line("[news.md](docs/sources/news.md)"), _line("Store job descriptions")):
+        assert "headline" in row
+        assert "classification and matching metadata" in row
+    assert "no article body text is stored" in _line("[news.md](docs/sources/news.md)")
+    assert "Only headline, URL, date and publisher are kept" not in README
+
+
+@pytest.mark.parametrize(
+    "stale", ["first supervised runs", "Numbers that exist today", "pending soak"]
+)
 def test_readme_does_not_describe_a_past_stage_as_the_present(stale: str) -> None:
     assert stale not in README
 
@@ -111,3 +137,26 @@ def test_readme_never_says_a_signal_works() -> None:
 )
 def test_the_signal_check_itself(sentence: str, flagged: bool) -> None:
     assert bool(_claims_an_effect(sentence)) is flagged
+
+
+def test_readme_never_predicts_a_purchase() -> None:
+    """Hiring as a buying signal is a hypothesis; D5 allows no stronger wording."""
+    assert _buying_predictions(README) == []
+    assert "hypothesis" in _line("hiring velocity may be a buying signal")
+
+
+@pytest.mark.parametrize(
+    ("sentence", "flagged"),
+    [
+        ("A company that opens several roles is about to buy tools.", True),
+        ("A company that is hiring will soon buy tools.", True),
+        ("Companies hiring this fast are likely to purchase software.", True),
+        ("A burst of postings means the company is buying.", True),
+        ("Hiring velocity predicts a purchase.", True),
+        ("Hiring velocity may be a buying signal.", False),
+        ("A posting shows hiring, not what a company plans to spend.", False),
+        ("Explainable buying signals from public job boards.", False),
+    ],
+)
+def test_the_buying_prediction_check_itself(sentence: str, flagged: bool) -> None:
+    assert bool(_buying_predictions(sentence)) is flagged
