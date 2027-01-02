@@ -181,7 +181,12 @@ def test_company_json_contract_values(
         "generated_by",
         "why_not_higher",
     ]
-    assert robotics["sources"] == {"ats": "no_board", "edgar_cik": "0009990001", "news": False}
+    assert robotics["sources"] == {
+        "ats": "no_board",
+        "edgar_cik": "0009990001",
+        "news": False,
+        "coverage_note": "no_board",
+    }
     (funding,) = robotics["contributions"]
     assert funding["type"] == "funding"
     assert funding["occurred_at"] == "2026-10-01"
@@ -299,9 +304,11 @@ def test_opt_out_line_on_every_account_page_and_nowhere_else(
         page = (site / "companies" / f"{domain}.html").read_text()
         footer = page.split('<footer class="foot">')[1]
         assert line in footer, domain
-        assert "titled 'Opt out: &lt;domain&gt;'. The next publish removes it.</p>" in footer, (
-            domain
-        )
+        assert (
+            "titled 'Opt out: &lt;domain&gt;'. A maintainer checks the request, and the first "
+            "publish after that removes the company from this site. Publishing runs only while "
+            "collection is active.</p>"
+        ) in footer, domain
         assert _href(page, "open a GitHub issue") == (
             "https://github.com/karank2512/tell-ai/issues/new?"
             f"template=opt-out.md&title=Opt+out%3A+{domain}"
@@ -334,7 +341,9 @@ def test_health_json_fields(db_session: Session, scenario: sc.Scenario, tmp_path
         "freshness_p95_h",
         "sources",
         "generated_by",
+        "collection",
     }
+    assert health["collection"] == {"status": "active"}
     by_source = {row["source"]: row for row in health["sources"]}
     assert set(by_source) >= {"greenhouse", "edgar", "news", "resolve", "score", "publish"}
     for row in health["sources"]:
@@ -361,7 +370,10 @@ def test_health_json_fields(db_session: Session, scenario: sc.Scenario, tmp_path
     assert by_source["ashby"]["status"] == "never_run"
     page = (tmp_path / "site" / "health.html").read_text()
     assert 'class="banner stale"' in page
-    assert "Stale: edgar, greenhouse" in page
+    assert (
+        "At 2026-10-06 12:00 UTC: stale: edgar, greenhouse "
+        "(no successful run in the 24 hours before that)."
+    ) in page
 
 
 def _href(page: str, label: str) -> str:

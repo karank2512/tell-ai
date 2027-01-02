@@ -1,4 +1,4 @@
-:root { --fg: #1d1d1f; --muted: #6e6e73; --bar: #2f6fdf; --line: #e5e5ea; --bad: #c62828; --good: #2e7d32; }
+:root { --fg: #1d1d1f; --muted: #6e6e73; --bar: #2f6fdf; --line: #e5e5ea; --bad: #c62828; --good: #2e7d32; --warn: #7a4d00; }
 * { box-sizing: border-box; }
 body { margin: 0 auto; max-width: 860px; padding: 0 16px 48px; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: #fff; }
 a { color: var(--bar); }
@@ -26,5 +26,9 @@ ul.postings { font-size: 14px; margin: 4px 0; }
 .banner { padding: 12px 16px; margin: 16px 0; border-radius: 6px; font-weight: 600; }
 .banner.stale { background: #fdecea; color: var(--bad); border: 1px solid var(--bad); }
 .banner.ok { background: #edf7ed; color: var(--good); border: 1px solid var(--good); }
+.banner.paused { background: #fff7e0; color: var(--warn); border: 1px solid var(--warn); }
+.banner.demo { background: #f5f5f7; color: var(--fg); border: 1px solid var(--muted); }
+.banner.paused, .banner.demo { font-weight: 400; text-wrap: pretty; }
+.snapshot { max-width: 75ch; margin: 12px 0 0; font-size: 14px; color: var(--muted); text-wrap: pretty; }
 tr.stale td { color: var(--bad); }
 tr.never_run td { color: var(--muted); }

@@ -1,0 +1,9 @@
+<!-- tell:snapshot-status:start -->
+{% if snapshot.collection == "paused" %}
+<div class="banner paused" id="snapshot-status" data-generated-at="{{ snapshot.generated_at }}" data-generated-label="{{ snapshot.generated_label }}"><strong>Collection is paused{% if snapshot.since %} since {{ snapshot.since }}{% endif %}.</strong> This page is a historical snapshot generated {{ snapshot.generated_label }}. Nothing on it is current.{% if snapshot.note %} {{ snapshot.note }}{% endif %}</div>
+{% elif snapshot.collection == "demo" %}
+<div class="banner demo" id="snapshot-status"><strong>Synthetic demo.</strong> Invented companies on reserved .example domains, fixed dates, no live data.</div>
+{% else %}
+<p class="snapshot" id="snapshot-status" data-collection="active" data-generated-at="{{ snapshot.generated_at }}" data-generated-label="{{ snapshot.generated_label }}" data-stale-after-hours="{{ snapshot.stale_after_hours }}">Snapshot generated {{ snapshot.generated_label }}. This page is static and does not update itself. If that time is more than {{ snapshot.stale_after_hours }} hours ago, everything here is historical and collection may have stopped.</p>
+{% endif %}
+<!-- tell:snapshot-status:end -->

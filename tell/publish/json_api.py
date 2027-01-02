@@ -66,6 +66,7 @@ from tell.models import (
 )
 from tell.ops.source_eligibility import feed_attribution
 from tell.publish.health import Health
+from tell.publish.status import Collection, collection_from_settings
 from tell.publish.weekly import FilingsData, WeeklyData, velocity_postings
 from tell.signals.profiles import Profile, get_profile
 from tell.signals.scoring import (
@@ -290,6 +291,16 @@ HEALTH_SCHEMA: dict[str, Any] = {
         "stale_sources": {"type": "array", "items": {"type": "string"}},
         "freshness_p95_h": {"type": ["number", "null"], "minimum": 0},
         "generated_by": _GENERATED_BY,
+        "collection": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["status"],
+            "properties": {
+                "status": {"enum": ["active", "paused", "demo"]},
+                "since": _DATE,
+                "note": {"type": "string", "minLength": 1},
+            },
+        },
         "sources": {
             "type": "array",
             "items": {
@@ -576,7 +587,8 @@ class CompanyFacts:
     ats: str
     """``vendor:identifier`` of the active board, or ``no_board``."""
     coverage_note: str
-    """``greenhouse:acme`` | ``no_board`` | ``unsupported:workday`` | ``dead:lever:acme``."""
+    """``greenhouse:acme`` | ``no_board`` | ``unsupported:workday`` | ``dead:lever:acme`` |
+    ``paused:lever:acme``."""
     edgar_cik: str | None
     news: bool
 
@@ -844,7 +856,12 @@ def build_company_json(
             "contributions": contributions,
             "open_postings": info.open_postings,
             "long_open_roles": len(info.long_open),
-            "sources": {"ats": info.ats, "edgar_cik": info.edgar_cik, "news": info.news},
+            "sources": {
+                "ats": info.ats,
+                "edgar_cik": info.edgar_cik,
+                "news": info.news,
+                "coverage_note": info.coverage_note,
+            },
             "generated_by": generated_by(sha),
             "why_not_higher": decayed,
         }
@@ -912,6 +929,17 @@ def build_filings_json(data: FilingsData, *, sha: str | None = None) -> dict[str
     return {**data.to_dict(), "generated_by": generated_by(sha)}
 
 
-def build_health_json(health: Health, *, sha: str | None = None) -> dict[str, Any]:
-    """``api/v0/health.json``: per-source run-health."""
-    return {**health.to_dict(), "generated_by": generated_by(sha)}
+def build_health_json(
+    health: Health, *, sha: str | None = None, collection: Collection | None = None
+) -> dict[str, Any]:
+    """``api/v0/health.json``: per-source run-health and whether collection is running.
+
+    ``collection`` defaults to the operator's settings
+    (:func:`tell.publish.status.collection_from_settings`).
+    """
+    declared = collection if collection is not None else collection_from_settings()
+    return {
+        **health.to_dict(),
+        "generated_by": generated_by(sha),
+        "collection": declared.to_dict(),
+    }

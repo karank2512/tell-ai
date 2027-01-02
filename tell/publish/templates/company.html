@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{ c.name }} ({{ c.domain }}): tell{% endblock %}
 {% block content %}
+{% set board_note = c.sources.coverage_note if c.sources.coverage_note is defined else "" %}
 <h1>{{ c.name }} <span class="muted">{{ c.domain }}</span></h1>
 <p class="score">Score <strong>{{ "%.1f"|format(c.score) }}</strong>
 {% for h in heats %}<span class="heat">heat {{ h.heat }} in <a href="../api/v0/watchlists/{{ h.slug }}.json">{{ h.name }}</a></span>{% endfor %}
 </p>
-<p class="muted">Profile <code>{{ c.profile }}</code>, as of {{ c.as_of }}. The score is the sum of the contributions below. Open postings: {{ c.open_postings }}. Job board: {{ c.sources.ats }}{% if c.sources.edgar_cik %}; SEC CIK {{ c.sources.edgar_cik }}{% endif %}{% if c.sources.news %}; news watched{% endif %}.
+<p class="muted">Profile <code>{{ c.profile }}</code>, as of {{ c.as_of }}. The score is the sum of the contributions below. Open postings: {{ c.open_postings }}. Job board: {% if board_note.startswith("unsupported:") %}on a vendor tell does not read ({{ board_note.split(":", 1)[1] }}); hiring here is unknown, not zero{% elif board_note.startswith(("dead:", "paused:")) %}no longer readable ({{ board_note }}); hiring here is unknown{% else %}{{ c.sources.ats }}{% endif %}{% if c.sources.edgar_cik %}; SEC CIK {{ c.sources.edgar_cik }}{% endif %}{% if c.sources.news %}; news watched{% endif %}.
 <a href="../api/v0/companies/{{ c.domain }}.json">JSON</a></p>
 
 <h2>Contributions</h2>
@@ -30,7 +31,7 @@
 {% endfor %}
 </ul>
 {% else %}
-<p>No signal contributes to the score today.</p>
+<p>No signal contributes to the score as of {{ c.as_of }}.</p>
 {% endif %}
 
 {% if long_open %}
@@ -46,7 +47,7 @@
 {% for d in c.why_not_higher %}<li>{{ d.type }}{% if d.role_family is defined and d.role_family %} ({{ d.role_family }}){% endif %} decayed to zero on {{ d.decayed_at }}: <a href="{{ d.url }}">{{ d.summary }}</a>{% if d.attribution is defined and d.attribution %} <span class="muted">(Source: <a href="{{ d.attribution.source_url }}">{{ d.attribution.source_name }}</a>, <a href="{{ d.attribution.license_url }}">{{ d.attribution.license_name }}</a>{% if d.attribution.license_note %}, {{ d.attribution.license_note }}{% endif %})</span>{% endif %}</li>{% endfor %}
 </ul>
 {% else %}
-<p class="muted">No signal decayed to zero in the last 30 days.</p>
+<p class="muted">No signal decayed to zero in the 30 days to {{ c.as_of }}.</p>
 {% endif %}
 <p class="muted"><a href="{{ feedback }}">Feedback on this page</a></p>
 {% endblock %}

@@ -56,7 +56,12 @@
           "pattern": "^[0-9]{10}$",
           "description": "10-digit zero-padded SEC CIK, or null."
         },
-        "news": {"type": "boolean", "description": "A company feed or any news event is known."}
+        "news": {"type": "boolean", "description": "A company feed or any news event is known."},
+        "coverage_note": {
+          "type": "string",
+          "pattern": "^(no_board|[a-z]+:.+)$",
+          "description": "What tell knows about the job board. Equal to `ats` while a board is read; otherwise `no_board` (none found), `unsupported:<vendor>` (a vendor tell does not read), or `dead:<vendor>:<identifier>` / `paused:<vendor>:<identifier>` (no longer read). With `unsupported`, `dead` or `paused`, hiring is unknown, not zero. Absent from files published before this key existed."
+        }
       }
     },
     "generated_by": {

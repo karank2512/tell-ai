@@ -9,6 +9,9 @@ Commands (``DIR`` is the ``tell-data`` checkout):
 * ``weekly [--week current|YYYY-Www] --out DIR``: the weekly page, ``latest.json`` and the
   edition's Form D filings (``form-d-filings.html`` and its JSON) only.
 * ``health --out DIR``: ``health.html`` and ``api/v0/health.json`` only.
+* ``stamp --out DIR --status paused|active [--since DATE] [--note TEXT]``: label the site
+  already in ``DIR`` as a paused (or active) snapshot. Files only: it opens no database
+  session and records no run (ADR 0047, :func:`tell.publish.status.stamp_site`).
 * ``notify --slack [--force] [--private-dir DIR]``: per-event Slack nudges on every call, then
   the digest (sends only on the digest run unless forced); ADR 0036.
 * ``opt-out add DOMAIN`` / ``opt-out remove DOMAIN`` / ``opt-out list``: leave a company off
@@ -18,14 +21,15 @@ Commands (``DIR`` is the ``tell-data`` checkout):
 
 ``tell publish --out DIR`` with no command runs ``data`` then ``site`` (the nightly step
 in ``ingest.yml``). ``data`` and ``site`` are recorded as ``runs`` rows with source
-``publish`` (the health page's ``publish`` job); every command commits on success and
-prints one JSON object on stdout.
+``publish`` (the health page's ``publish`` job); every command that opens a session commits
+on success, and every command prints one JSON object on stdout.
 """
 
 from __future__ import annotations
 
 import json
 from datetime import date, timedelta
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -33,7 +37,7 @@ import typer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from tell.collectors.base import finish_run, iso_utc, start_run, utcnow
+from tell.collectors.base import finish_run, iso_utc, parse_iso, start_run, utcnow
 from tell.config import get_settings
 from tell.db import session_scope
 from tell.intake.reader import DEFAULT_PRIVATE_DIR
@@ -71,6 +75,7 @@ from tell.publish.site import (
     write_json,
 )
 from tell.publish.slack import send_digests
+from tell.publish.status import Collection, StampError, stamp_site
 from tell.publish.weekly import build_weekly, form_d_filings, resolve_week
 from tell.signals.profiles import DEFAULT_PROFILE_NAME, ProfileNotFoundError
 
@@ -88,6 +93,14 @@ opt_out_app = typer.Typer(
     add_completion=False,
 )
 app.add_typer(opt_out_app, name="opt-out")
+
+
+class StampStatus(StrEnum):
+    """What ``stamp`` can declare; ``demo`` is not one of them."""
+
+    PAUSED = "paused"
+    ACTIVE = "active"
+
 
 OutDir = Annotated[Path, typer.Option("--out", file_okay=False, help="The tell-data checkout.")]
 AsOfOption = Annotated[
@@ -257,9 +270,11 @@ def weekly_command(
         write_json(site / "api" / "v0" / "weekly" / "latest.json", obj)
         published = published_company_ids(session, now.date())
         filings = form_d_filings(session, chosen, now=now, published=published)
-        filings_page = write_filings(site, env, filings, as_of=now.date(), sha=sha)
+        filings_page = write_filings(
+            site, env, filings, as_of=now.date(), sha=sha, generated_at=now
+        )
         html = env.get_template("weekly.html").render(
-            **page_context(now.date(), sha, chosen.label, "../"),
+            **page_context(now.date(), sha, chosen.label, "../", generated_at=now),
             w=weekly_view(data, set()),
             digest=filings_page,
         )
@@ -291,10 +306,42 @@ def health_command(out: OutDir) -> None:
         html = (
             environment()
             .get_template("health.html")
-            .render(**page_context(now.date(), sha, week, ""), h=obj)
+            .render(
+                **page_context(
+                    now.date(), sha, week, "", generated_at=parse_iso(report.generated_at)
+                ),
+                h=obj,
+            )
         )
         (site / "health.html").write_text(html, encoding="utf-8")
         _echo({"stale_sources": report.stale_sources, "sources": len(report.sources)})
+
+
+@app.command("stamp")
+def stamp_command(
+    out: OutDir,
+    status: Annotated[
+        StampStatus, typer.Option("--status", help="Whether scheduled collection is running.")
+    ],
+    since: Annotated[
+        str | None, typer.Option("--since", help="When the pause began (ISO date).")
+    ] = None,
+    note: Annotated[
+        str | None, typer.Option("--note", help="One sentence shown after the pause.")
+    ] = None,
+) -> None:
+    """Label the site already in OUT/site as paused or active. Uses no database."""
+    began = None if since is None else _date(since, "--since")
+    try:
+        collection = Collection(status=status.value, since=began, note=note)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    try:
+        result = stamp_site(out / "site", collection)
+    except StampError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(code=1) from None
+    _echo(result.to_dict())
 
 
 @app.command("notify")

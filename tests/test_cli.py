@@ -114,6 +114,7 @@ COMMANDS: list[list[str]] = [
     ["score", "feedback-report"],
     ["publish"],
     ["publish", "site"],
+    ["publish", "stamp"],
     ["publish", "opt-out"],
     ["publish", "opt-out", "add"],
     ["publish", "opt-out", "remove"],

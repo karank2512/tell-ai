@@ -10,10 +10,11 @@ they are ``None`` until provided.
 
 from __future__ import annotations
 
+from datetime import date
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -130,6 +131,20 @@ class Settings(BaseSettings):
         default="https://github.com/karank2512/tell-data",
         description="Public URL of the tell-data repo (JSONL events, snapshots, the site).",
     )
+    tell_collection_status: Literal["active", "paused"] = Field(
+        default="active",
+        description=(
+            "Whether scheduled collection is running. paused: every page and health.json say "
+            "the data is a historical snapshot, whatever its age (ADR 0047)."
+        ),
+    )
+    tell_collection_paused_since: date | None = Field(
+        default=None,
+        description=(
+            "ISO date the pause began, shown with it; an error while TELL_COLLECTION_STATUS is "
+            "active, so a leftover value cannot sit unnoticed."
+        ),
+    )
     tell_feedback_form_url: str | None = Field(
         default=None,
         description=(
@@ -190,6 +205,16 @@ class Settings(BaseSettings):
     tell_env: Literal["dev", "test", "ci", "prod"] = Field(
         default="dev", description="Deployment environment name."
     )
+
+    @model_validator(mode="after")
+    def _paused_since_needs_a_pause(self) -> Self:
+        if (
+            self.tell_collection_paused_since is not None
+            and self.tell_collection_status != "paused"
+        ):
+            msg = "TELL_COLLECTION_PAUSED_SINCE is set but TELL_COLLECTION_STATUS is not paused"
+            raise ValueError(msg)
+        return self
 
 
 @lru_cache(maxsize=1)

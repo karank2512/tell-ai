@@ -317,7 +317,7 @@ def _day_start(day: date) -> datetime:
 router = APIRouter()
 
 
-@router.get("/healthz", response_model=HealthOut, tags=["meta"])
+@router.get("/healthz", response_model=HealthOut, response_model_exclude_unset=True, tags=["meta"])
 def healthz(request: Request, session: SessionDep) -> dict[str, Any]:
     """Run-health, the same object as ``api/v0/health.json`` (no auth)."""
     return build_health_json(compute_health(session, _now(request)))

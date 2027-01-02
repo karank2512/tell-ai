@@ -888,6 +888,7 @@ def test_healthz_needs_no_key(client: TestClient) -> None:
     validate_health_json(body)
     assert body["generated_at"].startswith("2026-10-06T12:00:00")
     assert {s["status"] for s in body["sources"]} == {"never_run"}
+    assert body["collection"] == {"status": "active"}  # absent facts are left out, never null
 
 
 def test_cors_is_off(client: TestClient, world: World, key: str) -> None:

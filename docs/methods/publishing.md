@@ -85,7 +85,9 @@ ADR 0044. Code: `tell/publish/opt_out.py`, `scrub_archive` in `tell/publish/site
 
 - **Asking.** Every account page and the Form D filings page end with: "A company that would
   rather not appear on this site can ask to be removed: open a GitHub issue on
-  karank2512/tell-ai titled 'Opt out: \<domain>'. The next publish removes it." The link opens
+  karank2512/tell-ai titled 'Opt out: \<domain>'. A maintainer checks the request,
+  and the first publish after that removes the company from this site. Publishing runs only
+  while collection is active." The link opens
   `.github/ISSUE_TEMPLATE/opt-out.md` (prefilled with the domain on an account page), which
   asks for the domain and for anything that shows the request comes from the company. No
   email address is given anywhere; the issue is the whole record of the request.
@@ -162,6 +164,38 @@ ADR 0043, defined in [README.md](README.md#freshness-p95-134-spec-section-12)), 
 run, but no success in 24 hours) and `status` (`ok` / `stale` / `never_run`). Any stale
 source turns the health page's banner red and adds a red line at the top of the Slack
 digest.
+
+Every window on the page ends at the report's `generated_at`, and the page says so: the banner
+reads "At 2026-10-06 12:00 UTC: every source that runs had succeeded in the 24 hours before
+that", never "in the last 24 hours".
+
+### 6a. Snapshot status
+
+ADR 0047. Code: `tell/publish/status.py`, `snapshot_status.html` and the script at the end of
+`base.html`; tests `tests/publish/test_snapshot_status.py`.
+
+- **On every page**, under the header: when it was generated, that it does not update itself, and
+  that it is historical once that time is more than 24 hours ago. An inline script compares the
+  recorded time with the reader's clock and turns the line into a red "Stale snapshot" banner once
+  it is more than 24 hours old. With scripts off the line stays true as written.
+- **A declared pause.** `TELL_COLLECTION_STATUS=paused`, optionally with
+  `TELL_COLLECTION_PAUSED_SINCE=YYYY-MM-DD`, replaces the line with "Collection is paused" on every
+  page and sets `collection` in `health.json`, whatever the age of the build.
+- **Labelling a tree that is already published.** When the publisher is off, nothing renders, so
+  the setting alone changes nothing. Run the stamp on a `tell-data` checkout, then commit and push
+  it:
+
+  ```sh
+  tell publish stamp --out ../tell-data --status paused --since YYYY-MM-DD --note "One sentence."
+  ```
+
+  It reads and writes files only: no database, no `runs` row. It rewrites `collection` in
+  `api/v0/health.json` (every other value is kept), renders `health.html` from that file, replaces
+  the status block on `index.html`, `form-d-filings.html`, the account pages and the weekly page
+  `latest.json` names (or adds one before `<main>` on a page that has none), and copies
+  `style.css`. Archived weekly pages are not touched. Running it twice changes nothing more,
+  `--status active` lifts the label, and a normal publish overwrites every stamped file. A tree
+  without a valid `health.json` is refused with exit code 1 and left as it was.
 
 ## 7. Slack digest timing
 
