@@ -1,14 +1,25 @@
-"""Row builders shared by the ``tell.ops`` and CLI tests (synthetic data only, no PII)."""
+"""Helpers shared by the ``tell.ops`` and CLI tests (synthetic data only, no PII).
+
+Row builders, a throwaway ``tell-data`` checkout with its own remote, and a receipt that
+calls every archived line pushed.
+"""
 
 from __future__ import annotations
 
+import os
 import secrets
+import subprocess
+from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 
 from sqlalchemy.orm import Session
 
 from tell.models import AtsBoard, Company, EventRow, Posting, Run, Signal
+from tell.ops.archive_receipt import ArchiveReceipt
+from tell.publish.data_repo import read_event_ids
 
 
 def add_run(
@@ -121,3 +132,63 @@ def add_signal(session: Session, event: EventRow, company: Company) -> Signal:
     session.add(signal)
     session.flush()
     return signal
+
+
+# --- tell-data checkout -----------------------------------------------------------------------
+
+
+def run_git(cwd: Path, *args: str, check: bool = True) -> str:
+    """One git command that ignores the developer's own configuration and environment."""
+    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    env |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"}
+    identity = ("-c", "user.name=tell-test", "-c", "user.email=tell-test@tell.example")
+    out = subprocess.run(
+        ["git", *identity, *args],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=check,
+    )
+    return out.stdout.strip()
+
+
+@dataclass(frozen=True)
+class DataCheckout:
+    """A clone at ``path`` on branch ``main``, and the bare repository it pushes to."""
+
+    path: Path
+    remote: Path
+
+    def git(self, *args: str, check: bool = True) -> str:
+        return run_git(self.path, *args, check=check)
+
+    def commit(self, message: str = "ingest") -> str:
+        """Commit everything in the work tree; return the new commit's sha."""
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+        return self.git("rev-parse", "HEAD")
+
+    def push(self) -> str:
+        """Commit and push, as the ingest job does; return the pushed commit's sha."""
+        sha = self.commit()
+        self.git("push", "-q", "origin", "HEAD")
+        return sha
+
+
+def data_checkout(tmp_path: Path) -> DataCheckout:
+    """A bare remote and a clone of it under ``tmp_path``, with one commit pushed."""
+    remote = tmp_path / "tell-data.git"
+    run_git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
+    run_git(tmp_path, "clone", "-q", str(remote), "tell-data")
+    checkout = DataCheckout(path=tmp_path / "tell-data", remote=remote)
+    (checkout.path / "README.md").write_text("synthetic tell-data\n", encoding="utf-8")
+    checkout.push()
+    return checkout
+
+
+def everything_pushed(out_dir: Path, files: Collection[str]) -> ArchiveReceipt:
+    """A receipt for tests about something else: every line on disk counts as pushed."""
+    ids = frozenset(i for name in files for i in read_event_ids(out_dir / name))
+    return ArchiveReceipt(ref="refs/remotes/origin/main", commit="synthetic", event_ids=ids)

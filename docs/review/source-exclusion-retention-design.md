@@ -13,7 +13,34 @@ events still derive signals, filtered on read), `emit_crossings` and the crossin
 (`classify_crossing`), exports and raw event surfaces (`eligible_signal_ids`), prune
 (`archive_disposition`), `cached_output_trusted` and `ExclusionAudit`. Hysteresis still reads
 pre-policy stored scores, and rescoring a past `as_of` would overwrite that day's stored
-lineage (section 3). The rest of this document describes the candidate as first written. This candidate changes no workflow, reads no production data, fetches
+lineage (section 3).
+
+Update (2 January 2027): the `tell-data` JSONL writers and prune are wired, which covers the
+JSONL half of item 4 and item 5 of the wiring plan below.
+
+- `write_events_jsonl` and `archive_events` (`tell/publish/data_repo.py`) pass every row
+  through `classify_event` before they look at the day file. An excluded row gets no line and
+  no `raw_ref` and is never returned as archived, even when an earlier run already wrote its
+  line. `JsonlWrite.held` and `ArchiveReport.held` count them.
+- `prune` (`tell/ops/prune.py`) deletes only rows the archive returns, so it never deletes a
+  held row. It reports them as `events_held`. `archive_disposition` itself still has no
+  caller: the writers apply the same HOLD rule through `classify_event`.
+- New rule, separate from the source policy: prune deletes an archived event only when its
+  line is in the commit the checkout's remote-tracking ref points to
+  (`tell/ops/archive_receipt.py`). Other archived events wait, counted as
+  `events_unverified`. A failed push after prune can no longer lose an event.
+- Every `score_crossed_threshold` row is held by this gate, because only `classify_crossing`
+  can clear one and it is not wired. Until it is, crossings are neither written to
+  `tell-data` nor pruned. A held row stays in the database and is archived once it clears.
+
+Still unwired: `build_signals` (as above), `emit_crossings` and the crossing consumers
+(`classify_crossing`), the API's raw `company_events`, `cached_output_trusted` and
+`ExclusionAudit`. R1 to R6 stay open. In particular, holding is not a retention period (R1),
+and lines already in the public archive and its git history are untouched (R2). Tests:
+`tests/publish/test_source_policy_exports.py`, `tests/ops/test_archive_receipt.py`,
+`tests/ops/test_prune_receipt.py`.
+
+The rest of this document describes the candidate as first written. This candidate changes no workflow, reads no production data, fetches
 nothing and deletes nothing. It adds one pure module that nothing imports, its synthetic
 tests and this document. It does not replace `docs/review/source-safety-review-plan.md` (PR 29).
 It narrows that plan's "shared eligibility boundary" into a concrete, tested decision
@@ -182,9 +209,9 @@ PR 29's plan predeclares these tests. Each surface calls this one module, with n
 
 ## Limits
 
-- Partly wired: the news collector reads `news_fetch_plan`, publishing reads `feed_attribution`
-  and fresh scoring reads `classify_event`. Crossings, exports, raw event surfaces and prune
-  are unchanged, and nothing is safe to resume.
+- Partly wired: the news collector reads `news_fetch_plan`, publishing reads `feed_attribution`,
+  and fresh scoring and the `tell-data` JSONL writers (so prune too) read `classify_event`.
+  Crossing consumers and the API's raw events are unchanged, and nothing is safe to resume.
 - No production count of Google, company-feed or unknown rows; identifiability is argued
   from the collector code since its first commit plus fail-closed for anything else.
 - Not legal advice. Excluding Google does not make prior copies permitted (R2).

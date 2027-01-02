@@ -1,12 +1,15 @@
 """Source eligibility: the news source exclusion, permits, retention and attribution.
 
-Review candidate (``docs/review/source-exclusion-retention-design.md``). Three pieces are
+Review candidate (``docs/review/source-exclusion-retention-design.md``). Four pieces are
 wired: the news collector reads :func:`news_fetch_plan` (what a run may fetch), the
 publisher reads :func:`feed_attribution` (the credit a permitted feed's licence is owed
-beside a stored receipt) and fresh scoring (``tell.signals.scoring._load_views``) skips any
-signal whose event :func:`classify_event` calls ineligible. The crossing, export and
-retention functions are still unwired: no crossing consumer, export or prune path calls
-:func:`classify_crossing`, :func:`eligible_signal_ids` or :func:`archive_disposition`. The module reads nothing, writes nothing and opens no
+beside a stored receipt), fresh scoring (``tell.signals.scoring._load_views``) skips any
+signal whose event :func:`classify_event` calls ineligible, and the ``tell-data`` JSONL
+writers (``tell.publish.data_repo``) hold any row it calls ineligible, so prune, which
+deletes only archived rows, never deletes one. :func:`classify_crossing` is still unwired,
+so every ``score_crossed_threshold`` row is held there. :func:`eligible_signal_ids` and
+:func:`archive_disposition` have no caller either; the writers apply the same HOLD rule
+through :func:`classify_event`. The module reads nothing, writes nothing and opens no
 connection; every function here takes plain values and returns a decision.
 
 It keeps four concerns apart:

@@ -109,8 +109,15 @@ filings: edgar, [issuers], news (60 min) ─────────────
 
 `tell prune` runs every time rather than on a monthly guard: it is idempotent, finds
 nothing to do on most runs, and archives events older than 180 days to
-`tell-data/events/` before deleting them, so the archive is committed in the same push
-(ADR 0028).
+`tell-data/events/` before deleting them (ADR 0028). It runs before the commit and push, so
+it deletes an event only when its line is already in the commit the checkout started from
+(`origin/main`); a line it has just appended is pushed by this run and its row is deleted by
+the next one. If the push fails, the rows are still in the database and the next run archives
+them again. Its run line reports `events_archived`, `events_deleted`, `events_kept` (still
+cited by a signal), `events_unverified` (waiting for a push), `events_held` (excluded by the
+source policy: never archived, never deleted) and the `receipt_ref` and `receipt_commit` it
+checked. `events_unverified` should fall back to zero on the next run; if it stays up, the
+pushes are failing or the checkout has no remote-tracking branch.
 The commit step retries once with `git pull --rebase` if `weekly.yml` pushed in between.
 
 ### Run-time estimates (SPEC sections 11 and 14)

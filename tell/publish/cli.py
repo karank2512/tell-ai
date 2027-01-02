@@ -125,9 +125,11 @@ def _date(value: str | None, option: str) -> date:
 def _run_data(session: Session, out: Path, day: date) -> dict[str, Any]:
     now = utcnow()
     run_id = start_run(session, PUBLISH_SOURCE, now=now)
-    written = 0
+    written = held = 0
     for d in (day - timedelta(days=1), day):
-        written += len(write_events_jsonl(session, out, d).written)
+        result = write_events_jsonl(session, out, d)
+        written += len(result.written)
+        held += result.held
     snapshots = write_snapshots(session, out, day)
     pruned = prune_snapshots(out, today=day)
     finish_run(
@@ -137,9 +139,14 @@ def _run_data(session: Session, out: Path, day: date) -> dict[str, Any]:
         fetched=written,
         inserted=written,
         skipped=0,
-        notes={"step": "data", "snapshots": len(snapshots), "pruned": len(pruned)},
+        notes={"step": "data", "snapshots": len(snapshots), "pruned": len(pruned), "held": held},
     )
-    return {"events_written": written, "snapshots": len(snapshots), "snapshots_pruned": len(pruned)}
+    return {
+        "events_written": written,
+        "held": held,
+        "snapshots": len(snapshots),
+        "snapshots_pruned": len(pruned),
+    }
 
 
 def _run_site(session: Session, out: Path, as_of: date, profile: str) -> dict[str, Any]:
