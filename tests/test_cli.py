@@ -42,6 +42,7 @@ from tests.ops.helpers import (
     add_posting,
     add_run,
     add_signal,
+    data_checkout,
 )
 from tests.publish import scenario as sc
 
@@ -741,14 +742,23 @@ def _prunable(engine: Engine) -> datetime:
 
 def test_prune_archives_then_deletes(bound: Engine, tmp_path: Path) -> None:
     now = _prunable(bound)
-    line = _json(_invoke(["prune", "--out", str(tmp_path)]))
+    checkout = data_checkout(tmp_path)
+    args = ["prune", "--out", str(checkout.path)]
+    line = _json(_invoke(args))
     assert (line["source"], line["status"]) == ("prune", "ok")
+    notes = line["notes"]
+    assert notes["events_archived"] == notes["events_unverified"] == 2
+    assert notes["events_deleted"] == notes["events_kept"] == notes["events_held"] == 0
+    assert notes["observations_deleted"] == 1
+    pushed = checkout.push()
+    line = _json(_invoke(args))
     notes = line["notes"]
     assert notes["events_archived"] == 2
     assert notes["events_deleted"] == 1
     assert notes["events_kept"] == 1
-    assert notes["observations_deleted"] == 1
-    archive = events_path(tmp_path, (now - 200 * DAY).date()).read_text(encoding="utf-8")
+    assert notes["events_unverified"] == 0
+    assert (notes["receipt_ref"], notes["receipt_commit"]) == ("refs/remotes/origin/main", pushed)
+    archive = events_path(checkout.path, (now - 200 * DAY).date()).read_text(encoding="utf-8")
     assert "cli-old" in archive
     assert "cli-old-cited" in archive
     with SessionLocal(bind=bound) as session:

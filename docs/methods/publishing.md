@@ -33,7 +33,7 @@ workflows alive past GitHub's 60-day inactivity cutoff (spec section 11).
 
 ## 2. Events: `events/YYYY/MM/DD.jsonl`
 
-- One line per `events` row **observed** on that UTC day; keys are every column in DDL
+- One line per publishable `events` row **observed** on that UTC day; keys are every column in DDL
   order (`event_id, company_id, source, type, occurred_at, observed_at, magnitude, url,
   payload, raw_ref, run_id`), datetimes ISO 8601 UTC.
 - Append-only: a run appends only the `event_id`s the file lacks, never rewrites, reorders
@@ -42,9 +42,22 @@ workflows alive past GitHub's 60-day inactivity cutoff (spec section 11).
   silently repaired).
 - `raw_ref` is the line's own address, `events/2026/10/06.jsonl#L12`; it is also copied
   to `events.raw_ref` when that column was empty.
-- The 180-day prune (Phase 9) calls `archive_events(session, out_dir, older_than)`, which
-  writes old events to their observed-day files, `fsync`s, and returns the ids now on
-  disk; only those rows are deleted.
+- **Held rows never reach these files.** `tell-data` is public, so both writers ask the
+  source policy first (`tell/ops/source_eligibility.py`, `classify_event`). A row it does not
+  call eligible (Google News, a company feed without a permit, a news row with missing or
+  conflicting provenance, an unrecognized source) gets no line and no `raw_ref`, and prune
+  never deletes it. `score_crossed_threshold` rows are held too until their lineage check is
+  wired ([design](../review/source-exclusion-retention-design.md)). `tell publish data` counts
+  the day's held rows as `held`. Lines written before this rule are still in the files.
+- The 180-day prune (Phase 9) calls `archive_events_report(session, out_dir, older_than)`,
+  which writes old events to their observed-day files, `fsync`s, and reports the ids now on
+  disk. A row is deleted only if it is one of those **and** its line is in the last pushed
+  commit: `tell/ops/archive_receipt.py` reads the day files at the checkout's remote-tracking
+  ref (the branch's upstream, else `origin/<branch>`) and never fetches. `data` normally wrote
+  and pushed the line 180 days earlier, so the row goes at once. A row that prune itself
+  archives first waits for the next run after the push, counted as `events_unverified`.
+  Outside such a checkout (a plain directory, a detached HEAD, no remote-tracking ref)
+  nothing is deleted from `events`.
 
 ## 3. Snapshots: `postings/snapshots/`
 

@@ -27,6 +27,7 @@ from tell.models import EventRow, Run
 from tell.ops import prune, source_eligibility
 from tell.ops.source_eligibility import Reason
 from tell.publish import cli, data_repo
+from tests.ops.helpers import everything_pushed
 
 pytestmark = [pytest.mark.db, pytest.mark.production_source_policy]
 
@@ -248,7 +249,7 @@ def test_a_line_leaked_before_the_fix_is_neither_returned_nor_pruned(
     before = path.read_bytes()
 
     assert data_repo.archive_events(db_session, tmp_path, CUTOFF) == []
-    result = prune.prune(db_session, tmp_path, now=NOW)
+    result = prune.prune(db_session, tmp_path, now=NOW, receipt=everything_pushed)
     assert (result.events_archived, result.events_deleted, result.events_held) == (0, 0, 1)
     assert list(_stored(db_session)) == ["SYNTHETIC-LEAKED"]
     written = data_repo.write_events_jsonl(db_session, tmp_path, D0)
@@ -299,7 +300,7 @@ def test_prune_keeps_an_old_held_row_that_no_signal_references(
 ) -> None:
     _add(db_session, "held", GOOGLE_NEWS)
     _add(db_session, "open", FORM_D)
-    result = prune.prune(db_session, tmp_path, now=NOW)
+    result = prune.prune(db_session, tmp_path, now=NOW, receipt=everything_pushed)
     assert list(_stored(db_session)) == ["held"]
     assert (result.events_archived, result.events_deleted) == (1, 1)
     assert result.events_held == 1

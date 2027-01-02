@@ -9,13 +9,19 @@ One pass, in this order, inside the caller's transaction:
    the source policy holds (:mod:`tell.ops.source_eligibility`) is neither archived nor
    reported as archived, so the next step never deletes it, whatever its age; it is
    counted as ``events_held``.
-2. **Delete archived events.** Only ids the archive returned, and only while still
+2. **Check what is pushed.** :func:`tell.ops.archive_receipt.read_receipt` reads the same
+   day files at the commit the checkout's remote-tracking ref points to. An archived event
+   whose line is not in that commit stays in the database this time and is counted as
+   ``events_unverified``. A line the nightly publish wrote and pushed months ago passes at
+   once; a line step 1 has just appended passes on the run after its push. A push that
+   fails after this pass therefore delays a deletion and cannot lose the event.
+3. **Delete archived events.** Only archived ids with a pushed line, and only while still
    older than the cutoff, are deleted. Events still referenced by a ``signals`` row are
    **kept**: ``signals.event_id`` is a foreign key, and signals (with the ``scores``
    whose ``contributions`` cite them, and any ``feedback`` on them) are history that the
    size budget does not cover. Such an event is in the archive *and* in the database;
    it is counted as ``events_kept``.
-3. **Delete old observations.** ``posting_observations`` rows observed more than 90
+4. **Delete old observations.** ``posting_observations`` rows observed more than 90
    days ago are deleted (velocity reads 7- and 28-day windows; 90 days is the spec's
    retention).
 
@@ -25,6 +31,7 @@ disk and the next run's append is a no-op for them, so the pass can simply be re
 
 from __future__ import annotations
 
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -36,6 +43,7 @@ from sqlalchemy.orm import Session
 
 from tell.collectors.base import iso_utc
 from tell.models import EventRow, PostingObservation, Signal
+from tell.ops.archive_receipt import ArchiveReceipt, read_receipt
 from tell.publish.data_repo import archive_events_report
 
 __all__ = [
@@ -67,9 +75,15 @@ class PruneResult:
     """Events older than the cutoff now present in the archive files."""
     events_deleted: int
     events_kept: int
-    """Archived events left in the database because a ``signals`` row references them."""
+    """Archived and pushed events left in the database because a ``signals`` row cites them."""
     events_held: int
     """Events older than the cutoff that the source policy holds: not archived, not deleted."""
+    events_unverified: int
+    """Archived events left in the database because their line is not in the pushed commit."""
+    receipt_ref: str | None
+    """The remote-tracking ref checked, or None when nothing could be verified."""
+    receipt_commit: str | None
+    """The commit that ref pointed to, or None."""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -80,6 +94,9 @@ class PruneResult:
             "events_deleted": self.events_deleted,
             "events_kept": self.events_kept,
             "events_held": self.events_held,
+            "events_unverified": self.events_unverified,
+            "receipt_ref": self.receipt_ref,
+            "receipt_commit": self.receipt_commit,
         }
 
 
@@ -116,10 +133,12 @@ def prune(
     now: datetime,
     observation_retention: timedelta = OBSERVATION_RETENTION,
     event_retention: timedelta = EVENT_RETENTION,
+    receipt: Callable[[Path, Collection[str]], ArchiveReceipt | None] = read_receipt,
 ) -> PruneResult:
     """Archive then delete old events, delete old observations (see the module docstring).
 
-    ``out_dir`` is the ``tell-data`` checkout. Flushes; never commits.
+    ``out_dir`` is the ``tell-data`` checkout. ``receipt`` says which archived lines are
+    pushed; nothing it leaves out is deleted. Flushes; never commits.
     """
     if now.tzinfo is None or now.utcoffset() is None:
         msg = f"now must be timezone-aware, got naive {now!r}"
@@ -128,7 +147,9 @@ def prune(
     observation_cutoff = now - observation_retention
     report = archive_events_report(session, out_dir, event_cutoff)
     archived = list(dict.fromkeys(report.archived))
-    events_deleted = _delete_archived(session, archived, event_cutoff)
+    pushed = receipt(out_dir, list(report.files))
+    verified = [i for i in archived if pushed is not None and i in pushed.event_ids]
+    events_deleted = _delete_archived(session, verified, event_cutoff)
     observations_deleted = _rowcount(
         session,
         delete(PostingObservation)
@@ -142,6 +163,9 @@ def prune(
         observations_deleted=observations_deleted,
         events_archived=len(archived),
         events_deleted=events_deleted,
-        events_kept=len(archived) - events_deleted,
+        events_kept=len(verified) - events_deleted,
         events_held=report.held,
+        events_unverified=len(archived) - len(verified),
+        receipt_ref=pushed.ref if pushed is not None else None,
+        receipt_commit=pushed.commit if pushed is not None else None,
     )

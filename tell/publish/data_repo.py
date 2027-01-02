@@ -22,7 +22,8 @@ append-only:
 
 The same writer is the 180-day archive the prune job (Phase 9) moves old events into:
 :func:`archive_events` writes events older than a cutoff to their observed-day files and
-returns the ids that are now safely on disk, so prune deletes only those.
+returns the ids that are now on disk, so prune deletes only those, and only once their line
+is pushed (:mod:`tell.ops.archive_receipt`).
 
 ``tell-data`` is public, so a row that :func:`tell.ops.source_eligibility.classify_event`
 does not call eligible is **held**: it is dropped before either writer looks at the day
@@ -70,6 +71,7 @@ __all__ = [
     "archive_events_report",
     "event_record",
     "events_path",
+    "parse_event_ids",
     "prune_snapshots",
     "read_event_ids",
     "snapshot_path",
@@ -192,19 +194,23 @@ def read_event_ids(path: Path) -> list[str]:
     """
     if not path.is_file():
         return []
-    text = path.read_text(encoding="utf-8")
+    return parse_event_ids(path.read_text(encoding="utf-8"), str(path))
+
+
+def parse_event_ids(text: str, where: str) -> list[str]:
+    """:func:`read_event_ids` on a file's text; ``where`` names the file in an error."""
     if text and not text.endswith("\n"):
-        msg = f"{path}: last line is unterminated; refusing to append"
+        msg = f"{where}: last line is unterminated; refusing to append"
         raise ValueError(msg)
     ids: list[str] = []
     for number, line in enumerate(text.splitlines(), start=1):
         try:
             obj = json.loads(line)
         except json.JSONDecodeError as exc:
-            msg = f"{path}:{number}: not JSON ({exc.msg})"
+            msg = f"{where}:{number}: not JSON ({exc.msg})"
             raise ValueError(msg) from exc
         if not isinstance(obj, dict) or not isinstance(obj.get("event_id"), str):
-            msg = f"{path}:{number}: line has no event_id"
+            msg = f"{where}:{number}: line has no event_id"
             raise ValueError(msg)
         ids.append(obj["event_id"])
     return ids

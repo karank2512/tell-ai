@@ -872,7 +872,7 @@ def prune(
         typer.Option("--out", file_okay=False, help="The tell-data checkout (events archive)."),
     ],
 ) -> None:
-    """Archive events older than 180 days to OUT/events, then delete them; drop old observations."""
+    """Archive events older than 180 days to OUT/events; delete those pushed, and old observations."""
 
     def work(session: Session, _run_id: str, now: datetime) -> _Outcome:
         result = prune_ops.prune(session, out, now=now)
