@@ -138,7 +138,7 @@ def test_client_defaults_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert client.base_url == DEFAULT_BASE_URL == "https://karank2512.github.io/tell-data"
     assert not client.uses_api
     assert client.timeout == 20.0
-    assert USER_AGENT == "tell-mcp/0.1 (+https://github.com/karank2512/tell-ai)"
+    assert USER_AGENT == "tell-mcp/0.2 (+https://github.com/karank2512/tell-ai)"
     # An API key alone does not switch to the API: there is no service URL yet.
     assert not TellClient.from_env({"TELL_API_KEY": "tell_x"}).uses_api
 

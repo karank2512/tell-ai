@@ -74,6 +74,13 @@ jobs:
       - name: Coverage floors (90 for collectors/, resolve/, signals/)
         run: uv run python scripts/check_coverage.py
 
+      # The tests import tell-mcp from the source tree; this builds the wheel the way
+      # publish-mcp.yml does and compares it with that source. Nothing is uploaded.
+      - name: Built tell-mcp wheel matches the source
+        run: |
+          uv build --package tell-mcp --out-dir dist
+          uv run python scripts/check_mcp_wheel.py dist/tell_mcp-*.whl
+
   # Runs on its own so a lint or test failure never hides a leaked secret, and vice versa.
   secret-scan:
     runs-on: ubuntu-latest
@@ -108,5 +115,9 @@ jobs:
         run: uv sync --frozen
       - name: pip-audit
         # The workspace packages (tell, tell-mcp) are editable installs; `tell` on PyPI is an
-        # unrelated project, so auditing it by name would be meaningless.
-        run: uv run pip-audit --skip-editable
+        # unrelated project, so auditing it by name would be meaningless. The findings also go
+        # to the run's summary page; pipefail keeps a failed audit red behind the pipe to tee.
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run pip-audit --skip-editable --desc -f markdown | tee -a "$GITHUB_STEP_SUMMARY"

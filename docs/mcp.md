@@ -227,6 +227,14 @@ and retry, because PyPI can take a moment to serve it.
 package's), then tag. The registry treats a published version as immutable, so a metadata fix
 needs a new version string; the test above fails until the four values agree.
 
+| Version | State | Feed licence credit (`attribution`) |
+| --- | --- | --- |
+| 0.1.0 | On PyPI and in the registry since 2026-10-20 | Missing: `in_market` and `events` leave it out of their rows, and `why_now_email` does not name the source. `explain` passes the company object through, credit included. |
+| 0.2.0 | In this repository only, not published | Kept in `in_market`, `explain` and `events`, and written out in `why_now_email`. |
+
+`uvx tell-mcp` and `pip install tell-mcp` install 0.1.0 until 0.2.0 is released. Releasing it
+is the `tell-mcp-v0.2.0` tag push described above, which is the repository owner's step.
+
 **Verify.** After the run:
 
 ```sh
@@ -249,8 +257,14 @@ export UV_PROJECT_ENVIRONMENT=$HOME/.venvs/tell   # ADR 0011
 uv run pytest tests/mcp -q                        # respx-served fixtures, no network
 uv run ruff check packages/tell-mcp tests/mcp
 uv run mypy --strict packages/tell-mcp/tell_mcp tests/mcp
+make mcp-wheel                                    # build the wheel, compare it with the source
 ```
 
 The tests live in `tests/mcp/` so the root `pytest` run collects them; their fixtures
 (`packages/tell-mcp/tests/fixtures/api/v0/`) were rendered from the publish scenario plus
 one hand-written company, and a test validates every one against the published schemas.
+
+Those tests import the source tree, not the package people install. `make mcp-wheel`, and the
+same step in CI, builds the wheel and runs `scripts/check_mcp_wheel.py` on it: matching
+versions, every package file byte for byte, the same tool descriptions and results as the
+source (the feed credit included), and a short session over stdio. It publishes nothing.

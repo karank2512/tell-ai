@@ -9,13 +9,13 @@
     "subfolder": "packages/tell-mcp"
   },
   "websiteUrl": "https://github.com/karank2512/tell-ai/blob/main/docs/mcp.md",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "tell-mcp",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

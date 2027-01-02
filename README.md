@@ -3,7 +3,8 @@
 > **D5 evidence policy, 13 November 2026:** [Approved policy](docs/methods/d5-evidence-thresholds.md) governs signal-quality and outreach-outcome claims and weight-change proposals, superseding any weaker feedback/reweight bar below. Tier 1: internal counts from the first logged attempt, with unknowns and silence separate. Tier 2: 100 distinct rated signals from 5+ raters before signal-precision claims; separately, 100 tracked attempts across 5 users before any offline baseline comparison. Tier 3: 300 distinct labelled examples per profile plus a held-out set meeting Tier 2 before any weight-change proposal, always through a reviewed PR. Below these bars, report what was logged, never "the signal works"; above them, say "among contacted accounts", not causation. These are prerequisites for review, not automatic claims. The separate Stage 1 outcome prototype remains synthetic-only and rejects real data; real-data enablement needs a separate owner decision and reviewed implementation. Unrelated lead-time and entity-resolver evaluation policies are unchanged.
 
 
-[![ci](https://github.com/karank2512/tell-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/karank2512/tell-ai/actions/workflows/ci.yml)
+Push CI: [![push CI](https://github.com/karank2512/tell-ai/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/karank2512/tell-ai/actions/workflows/ci.yml?query=event%3Apush+branch%3Amain)
+Weekly dependency audit: [![weekly dependency audit](https://github.com/karank2512/tell-ai/actions/workflows/ci.yml/badge.svg?event=schedule)](https://github.com/karank2512/tell-ai/actions/workflows/ci.yml?query=event%3Aschedule)
 [![license: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 **Explainable buying signals from public job boards, SEC filings and news: every score is a list of dated events, each linked to the posting or filing behind it.**
@@ -12,30 +13,30 @@
 
 ## Why it exists
 
-I built a tool to watch companies' job boards for my own job search. Around week two I noticed that hiring velocity is a buying signal: a company that opens several sales-engineer roles in a week is about to buy sales-engineering tools. The postings are public, timestamped and free, and so are the SEC Form D filings a company files when it raises money. tell reads those public sources, resolves them to a company domain, and turns them into scores that decompose into named, dated events with receipts.
+I built a tool to watch companies' job boards for my own job search. Around week two I had a working hypothesis: hiring velocity may be a buying signal, so a company that opens several sales-engineer roles in a week may be worth a look for someone who sells sales-engineering tools. That is an idea to test, not a finding: a posting records hiring, not a purchase. The postings are public, timestamped and free, and so are the SEC Form D filings a company files when it raises money. tell reads those public sources, resolves them to a company domain, and turns them into scores that decompose into named, dated events with receipts.
 
 ## What it does, and what it does not
 
 It does:
 
-- Poll public job-board JSON (Greenhouse, Lever, Ashby, SmartRecruiters), SEC EDGAR filings (Form D, 8-K, S-1) and news feeds, once per source at polite rates.
+- Poll public job-board JSON (Greenhouse, Lever, Ashby, SmartRecruiters), SEC EDGAR filings (Form D, 8-K, S-1) and company feeds that have a recorded permit (Google News is not fetched), once per source at polite rates.
 - Resolve every event to a company domain (rules R1-R6, with a review queue for the unsure cases) and classify postings into ten role families.
 - Compute hiring velocity (new postings in 7 days against a four-week baseline, with repost and stale-posting handling) and an additive score with per-signal exponential decay.
 - Publish static pages, JSON, a Slack digest and a CSV in which every row links to its receipt.
 - Send a Slack nudge to a watchlist's own webhook on the ingest run that scores a threshold crossing, with the receipts ([method](docs/methods/publishing.md#7a-per-event-nudges), [ADR 0036](docs/decisions/0036-per-event-slack-nudges.md)). Each nudge says whether the account is worth an enrichment credit: `yes`, `skip` or `hold`, with the reason ([ADR 0038](docs/decisions/0038-enrichment-gate.md)).
 - Write the score, a receipt note and an optional task onto the company in the customer's own HubSpot ([docs/crm/hubspot.md](docs/crm/hubspot.md), [ADR 0037](docs/decisions/0037-hubspot-write-back.md)). A watchlist with a HubSpot token in its `tell-private` record gets that push on each `enrich` verdict, before its nudge ([ADR 0040](docs/decisions/0040-hubspot-with-the-nudge.md)).
 - Collect ratings: with a feedback form configured, rating links on nudges, account pages and the CSV open it prefilled ([docs/intake/feedback-form.md](docs/intake/feedback-form.md)). A nightly `tell intake feedback-sync` turns the responses into `feedback` labels ([ADR 0039](docs/decisions/0039-feedback-form-reader.md)).
-- Publish a weekly digest of Form D filings: every original Form D filed in the last two complete weeks by a company with an account page and a trusted link to the issuer, newest first, with the offering and sold amounts as filed. No customer's private list can be read off it. Each row's receipt is its filing on sec.gov ([page](https://karankapur.com/tell-data/form-d-filings.html), `api/v0/form-d-filings.json`, [method](docs/methods/publishing.md#5a-form-d-filings), [ADR 0044](docs/decisions/0044-public-site-form-d-digest-and-opt-out.md)).
+- Publish a weekly digest of Form D filings: every original Form D filed in the last two complete weeks by a company with an account page and a trusted link to the issuer, newest first, with the offering and sold amounts as filed. No customer's private list can be read off it. Each row's receipt is its filing on sec.gov; the linked page is the last edition published ([page](https://karankapur.com/tell-data/form-d-filings.html), `api/v0/form-d-filings.json`, [method](docs/methods/publishing.md#5a-form-d-filings), [ADR 0044](docs/decisions/0044-public-site-form-d-digest-and-opt-out.md)).
 
 It does not:
 
 - Scrape LinkedIn or any logged-in site.
-- Store anything about people: no names, emails or phone numbers in any column, fixture, log line or payload. Form D related-person lists are never read into storage.
+- Store data about people: the company pipeline has no field for a person's name, email or phone number in its database, published files, fixtures or logs, and Form D related-person lists are never read into storage. A news headline is free text that can still name someone; the policy for headlines is below. Watchlist intake is separate: tell writes a requester's name, email and role from the intake form only to the private `tell-private` repository, and the database keeps a random handle ([ADR 0027](docs/decisions/0027-intake-contact-storage.md)).
 - Score individuals. Everything is company-level.
-- Store job descriptions or article text. A description is hashed and scanned for technology keywords, then discarded; news keeps only the headline, URL, date and publisher.
-- Keep a company on the public site once it asks to leave: a GitHub issue titled `Opt out: <domain>` and the next publish removes its account page, its JSON and its rows in the public lists, while a customer's own nudges, HubSpot push and CSV keep it ([ADR 0044](docs/decisions/0044-public-site-form-d-digest-and-opt-out.md)).
+- Store job descriptions or article text. A description is hashed and scanned for technology keywords, then discarded; from a news article tell keeps only the headline, URL, date and publisher, alongside its own classification and matching metadata.
+- Keep a company on the public site once a request to leave is confirmed. The request is a GitHub issue titled `Opt out: <domain>`; a maintainer checks that it comes from the company and records the opt-out, and the first publish after that removes the company's account page, its JSON and its rows in the public lists. The JSONL system of record and the git history keep what they hold, and a customer's own nudges, HubSpot push and CSV keep the company ([ADR 0044](docs/decisions/0044-public-site-form-d-digest-and-opt-out.md)).
 
-Headline-redaction policy: a leadership-change headline usually names a person, so tell never stores it as published. The stored headline has the person's name redacted (`payload.title_redacted = true`) and the article URL stays as the receipt for the full headline. Funding, launch and expansion headlines are stored unchanged. This is provisional pending maintainer confirmation; see [ADR 0016](docs/decisions/0016-news-headline-redaction.md).
+Headline-redaction policy: a leadership-change headline usually names a person, so tell never stores it as published. The stored headline has the person's name redacted (`payload.title_redacted = true`) and the article URL stays as the receipt for the full headline. Funding, launch and expansion headlines are stored unchanged. This policy is accepted ([ADR 0016](docs/decisions/0016-news-headline-redaction.md)).
 
 ## Quickstart
 
@@ -89,7 +90,7 @@ flowchart TD
     AS[Ashby API]
     SR[SmartRecruiters API]
     ED[SEC EDGAR]
-    NW[Google News RSS + company feeds]
+    NW[Company feeds with a recorded permit]
     GOC[GitHub org API v1.1]
   end
   subgraph ingest [tell package - GitHub Actions cron]
@@ -138,7 +139,7 @@ Every source is a documented public endpoint or a public-domain government file.
 | Ashby Job Posting API | [ashby.md](docs/sources/ashby.md) | Ashby's documented public posting API, no authentication; a reviewed legal note is still an open item. |
 | SmartRecruiters Posting API | [smartrecruiters.md](docs/sources/smartrecruiters.md) | SmartRecruiters' documented public API for published job ads; candidate and customer endpoints are never touched; a reviewed legal note is still an open item. |
 | SEC EDGAR (Form D, 8-K, S-1) | [edgar.md](docs/sources/edgar.md) | US government work, public domain; SEC fair-access policy followed (5 requests per second against a 10 limit, declared User-Agent). |
-| Google News RSS and company feeds | [news.md](docs/sources/news.md) | The Google feed is undocumented and its terms say personal, non-commercial use; only headline, URL, date and publisher are kept, and whether this half ships enabled is an open maintainer decision. Company blog feeds are published for syndication. |
+| Company feeds (Google News RSS is not fetched) | [news.md](docs/sources/news.md) | Google News RSS is not fetched, and its stored rows are held out of new scores. A company feed is read only with a recorded permit, and one exists: the OneUptime blog, CC BY 4.0 as stated by the blog repository's README ([permit evidence](docs/sources/oneuptime-blog-feed.md)). From the article itself only the headline (redacted for leadership changes), URL, date and, when the feed names one, publisher are kept, alongside tell's own classification and matching metadata; no article body text is stored. |
 | GitHub org repos and releases | [github.md](docs/sources/github.md) | Documented public REST API within published limits; org-level public data only, never user profiles or authors. Coded and tested, config-gated per company. |
 | YC public directory (seed list only) | [yc-directory.md](docs/sources/yc-directory.md) | Four public company facts per row (name, website, batch, location), no personal data. |
 
@@ -154,7 +155,7 @@ Method pages (what is measured and how):
 - [Scoring](docs/methods/scoring.md)
 - [Publishing](docs/methods/publishing.md)
 
-Numbers that exist today:
+Dated measurements. Each is a reading on the date shown, not a current figure:
 
 | Measure | Value | Measured | Caveat |
 | --- | --- | --- | --- |
@@ -167,7 +168,7 @@ Numbers that exist today:
 | Postings tracked (open, `closed_at` is null) | 10,585 | 2026-10-19 | A count at the moment the report ran. Source: [ops-2026-10-19.md](https://github.com/karank2512/tell-data/blob/main/site/methods/ops-2026-10-19.md). |
 | Pipeline run success rate, ok / (ok + failed) | 97.8% (N=321) | 2026-10-19 | N is every finished pipeline run since collection started; the intake and feedback readers and the Form D backfill are left out. It counts runs, not boards: one failed vendor leg is one failed run. Source: [ops-2026-10-19.md](https://github.com/karank2512/tell-data/blob/main/site/methods/ops-2026-10-19.md). |
 
-The backtest reports are generated by `tell backtest refresh` every Monday into [`tell-data/site/methods/`](https://github.com/karank2512/tell-data/tree/main/site/methods) (speed versus press, hiring velocity as a leading indicator, noise handling, operations; the workflow never commits to this repo, see [ADR 0025](docs/decisions/0025-weekly-reports-published-to-tell-data.md)). Three of their headline numbers are pending soak: the share of funding events preceded by a hiring spike, the repost share and freshness p95. They need calendar time of real collection, and none is quoted until a dated, quotable report gives it with its N. The [2026-10-19 noise report](https://github.com/karank2512/tell-data/blob/main/site/methods/noise-2026-10-19.md) is marked not quotable, and no report written before [ADR 0043](docs/decisions/0043-freshness-is-tells-lag.md) is quoted for freshness. A number with N under 30 is never quoted.
+The backtest reports come from `tell backtest refresh`. They were generated weekly while collection ran, into [`tell-data/site/methods/`](https://github.com/karank2512/tell-data/tree/main/site/methods) (speed versus press, hiring velocity as a leading indicator, noise handling, operations; the workflow never commits to this repo, see [ADR 0025](docs/decisions/0025-weekly-reports-published-to-tell-data.md)), and each report there carries its date. This README quotes only the rows above and the two speed claims below. Any other figure, such as the repost share or freshness p95, is to be read in its own dated report, with its N and whether the report marks it quotable. The [2026-10-19 noise report](https://github.com/karank2512/tell-data/blob/main/site/methods/noise-2026-10-19.md) is marked not quotable, and no report written before [ADR 0043](docs/decisions/0043-freshness-is-tells-lag.md) is quoted for freshness. A backtest number with N under 30 is never quoted.
 
 Speed claims: lead-time figures (the days between a Form D and its first press mention, how often the filing came first) are not quoted anywhere until a dated report with N of at least 100 and full 60-day follow-up marks them quotable. Until then tell's only speed claims, each with its N, are: of 331 Form D filings tracked, 44 (13.3%) had verified press within 60 days, and 29.1% of new Delaware-corporation issuers linked to a company at 59 of 59 precision; both from the 2026-10-15 verified report ([ADR 0041](docs/decisions/0041-no-lead-time-claims.md)).
 
@@ -203,16 +204,16 @@ PR checklist (also in the PR template): one ticket per PR naming the acceptance 
 ## Limitations
 
 - Coverage is biased toward companies on the four supported ATS vendors. A company on Workday, Oracle, Workable or a home-grown careers page is detected where possible but not read.
-- Google News coverage is incomplete for small companies, and the feed's terms are an open question (see the data sources table).
+- News coverage is minimal by policy: one permitted company feed, and no Google News (see the data sources table). An absence of news signals says nothing about a company.
 - A company with no public job board and no SEC filing has no signals; `coverage` says so rather than guessing.
 - Reposts and ghost jobs are filtered by heuristics (requisition fingerprints, a 30-day repost window, stale-posting weights), not by ground truth. The ghost-job vote counter is inert until 500 votes.
-- The entity-resolution gold set is a draft that a person has not yet spot-checked, and the entity-resolution numbers above were measured on 2026-10-14. Of the backtest numbers, only the operations rows and the two speed claims above are quoted; the rest are pending soak.
-- Score weights and half-lives are hand-tuned defaults, revisited after at least 100 rated signals; no precision-of-signal number is quoted before then.
+- The entity-resolution gold set is a draft that a person has not yet spot-checked, and the entity-resolution numbers above were measured on 2026-10-14. Of the backtest numbers, this README quotes only the operations rows and the two speed claims above. The rest are in the dated reports in [`tell-data/site/methods/`](https://github.com/karank2512/tell-data/tree/main/site/methods), each of which says whether it is quotable; the lead-time rule above applies to them too.
+- Score weights and half-lives are hand-tuned defaults. Under the [D5 evidence policy](docs/methods/d5-evidence-thresholds.md), no signal-precision claim is made before at least 100 distinct rated signals from five or more raters, and a weight-change proposal needs the policy's Tier 3 bar and a reviewed PR.
 - The FastAPI v1 service is written and tested but not deployed; the static JSON on GitHub Pages is the API.
 
 ## Roadmap
 
-- Cutover (the guided one-time setup): public repos, Neon database, push token, Slack webhook, SEC contact, first supervised runs, then the unattended soak that produces the numbers above.
+- Resume scheduled collection, which ran from October to mid-November 2026 and is paused. That waits on the remaining source-eligibility wiring and an owner decision ([design and open choices](docs/review/source-exclusion-retention-design.md)).
 - Published backtest reports with real N, then the prospective hiring-velocity study once 60 days of collection exist, with a matched control group.
 - GitHub org signals for developer-tool ICPs (v1.1; the collector exists and is config-gated).
 - LLM-proposed answers for the review queue, with a human still clicking the button (v1.1).

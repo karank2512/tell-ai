@@ -677,6 +677,7 @@ def test_ci_service_container_and_gates() -> None:
         "uv run alembic upgrade head",
         "--cov-fail-under=80",
         "scripts/check_coverage.py",
+        "scripts/check_mcp_wheel.py",
     ):
         _index(steps, needle)
     assert _index(steps, "alembic upgrade head") < _index(steps, "--cov-fail-under=80")
@@ -692,7 +693,11 @@ def test_ci_security_jobs() -> None:
     assert "if" not in scan  # every trigger, PRs included
     audit = wf["jobs"]["audit"]
     assert "schedule" in audit["if"]
-    _index(audit["steps"], "pip-audit")
+    step = audit["steps"][_index(audit["steps"], "pip-audit")]
+    # The findings reach the run's summary, and the pipe to tee must not hide a failed audit.
+    assert step["shell"] == "bash"
+    assert "GITHUB_STEP_SUMMARY" in step["run"]
+    assert step["run"].index("set -o pipefail") < step["run"].index("uv run pip-audit")
 
 
 # --- publish-mcp.yml --------------------------------------------------------------------
