@@ -115,5 +115,9 @@ jobs:
         run: uv sync --frozen
       - name: pip-audit
         # The workspace packages (tell, tell-mcp) are editable installs; `tell` on PyPI is an
-        # unrelated project, so auditing it by name would be meaningless.
-        run: uv run pip-audit --skip-editable
+        # unrelated project, so auditing it by name would be meaningless. The findings also go
+        # to the run's summary page; pipefail keeps a failed audit red behind the pipe to tee.
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run pip-audit --skip-editable --desc -f markdown | tee -a "$GITHUB_STEP_SUMMARY"
