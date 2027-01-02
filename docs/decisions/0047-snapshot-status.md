@@ -71,7 +71,9 @@ archive, and each one is headed by its own dates. The next active publish overwr
 `index.html`, `health.html`, `form-d-filings.html`, the account pages and the current week's page. A
 stamped weekly page whose week has passed by then stays as it was labelled, in the past tense.
 On a page published before this change the stamp only adds the block at the top: the copy below it
-is untouched until the page is next published.
+is untouched until the page is next published. Such a page does not record when it was generated,
+and `health.json` may have been rewritten since, so the block says that the time was not recorded
+and gives the `health.json` time only as the health report's.
 
 **`tell-mcp` results become envelopes.** `docs/SPEC.md` section 10 gives `in_market` as a bare
 list of rows. A bare list cannot say when it is from, and an empty one reads as "nobody is in

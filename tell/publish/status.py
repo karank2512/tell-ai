@@ -190,30 +190,36 @@ def _load(path: Path, validate: Callable[[Any], None]) -> dict[str, Any]:
 def _stamped(path: Path, text: str, snapshot: Mapping[str, Any], partial: Template) -> str:
     """``text`` with its status block saying ``snapshot``; every other character unchanged.
 
-    A page that records its own generation time keeps it. A page published before the
-    block existed records none, so the run time in ``health.json`` stands in.
+    ``snapshot`` carries the run time in ``health.json``. That file can be written without the
+    pages, so its time is never given as a page's own. A page that records its generation
+    time keeps it. A page published before the block existed records none: its block says so
+    and names the health report's time as the health report's.
     """
+    unrecorded = {
+        "generated_at": None,
+        "generated_label": None,
+        "health_label": snapshot["generated_label"],
+    }
     start, end = text.find(START_MARKER), text.find(END_MARKER)
     if start >= 0 and end > start:
         end += len(END_MARKER)
         recorded = _RECORDED_TIME.search(text, start, end)
-        if recorded is not None:
-            snapshot = {
-                **snapshot,
-                "generated_at": recorded.group(1),
-                "generated_label": recorded.group(2),
-            }
+        own = (
+            {"generated_at": recorded.group(1), "generated_label": recorded.group(2)}
+            if recorded is not None
+            else unrecorded
+        )
         inserted = text.rfind(INSERTED_MARKER, 0, start)
         if inserted >= 0 and snapshot["collection"] == "active":
             return text[:inserted] + text[end:].removeprefix("\n")
-        return text[:start] + partial.render(snapshot=snapshot).strip() + text[end:]
+        return text[:start] + partial.render(snapshot={**snapshot, **own}).strip() + text[end:]
     if snapshot["collection"] == "active":
         return text
     main = text.find(_MAIN)
     if main < 0:
         msg = f"{path}: no status block and no {_MAIN} to put one before"
         raise StampError(msg)
-    block = partial.render(snapshot=snapshot).strip()
+    block = partial.render(snapshot={**snapshot, **unrecorded}).strip()
     return f"{text[:main]}{INSERTED_MARKER}\n{block}\n{text[main:]}"
 
 
@@ -226,7 +232,8 @@ def stamp_site(site_dir: Path, collection: Collection) -> StampResult:
     ``api/v0/weekly/latest.json`` names have their status block replaced (or added before
     ``<main>``); ``style.css`` is copied so the block is styled. Apart from ``health.html`` no
     page's own copy changes. Archived weekly pages, the redirect stub and every other JSON file
-    are left alone. Running it twice writes the same bytes.
+    are left alone. Running it twice writes the same bytes. A page that does not record when
+    it was generated is labelled as such, not with the time in ``health.json``.
 
     The next active :func:`tell.publish.site.render_site` overwrites every stamped file except a
     weekly page whose week is over by then. That page is an archive, so its block is worded to

@@ -210,6 +210,13 @@ ADR 0047. Code: `tell/publish/status.py`, `snapshot_status.html` and the script 
   the banner. That copy is replaced when the page is next rendered by an active publish; on a weekly
   page that is by then an archive it stays. `health.html` is the exception: it is rendered again from
   `health.json`, so its wording is new at once.
+- **When an old page was generated is not known.** Such a page does not record its generation time,
+  and `health.json` cannot supply it: `tell publish health` rewrites that file without the pages.
+  The banner therefore reads "This page is a historical snapshot; its generation time was not
+  recorded (health report generated T). Nothing on it is current.", and on the weekly page
+  "Historical weekly snapshot. Its generation time was not recorded (health report generated T).",
+  followed by the same past-tense pause. A page that records its own time keeps it, whatever
+  `health.json` says.
 
 ## 7. Slack digest timing
 

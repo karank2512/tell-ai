@@ -52,6 +52,16 @@ WEEKLY_PAUSED = (
     f"Historical weekly snapshot generated {LABEL}. Collection was paused when this page was "
     "labelled (since 2026-10-07); nothing on this page is current."
 )
+UNRECORDED = (
+    "Collection is paused since 2026-10-07. This page is a historical snapshot; its generation "
+    "time was not recorded (health report generated {label}). Nothing on it is current. "
+    "Resuming is the owner's call."
+)
+WEEKLY_UNRECORDED = (
+    "Historical weekly snapshot. Its generation time was not recorded (health report generated "
+    "{label}). Collection was paused when this page was labelled (since 2026-10-07); nothing on "
+    "this page is current."
+)
 UNREACHABLE = "postgresql+psycopg://nobody@/nowhere?host=/nonexistent/socket"
 
 runner = CliRunner()
@@ -200,7 +210,9 @@ def test_a_weekly_edition_words_a_pause_as_a_past_fact() -> None:
 
     def text(collection: Collection) -> str:
         snapshot = snapshot_context(sc.NOW, collection, weekly_edition=True)
-        return str(lxml_html.fromstring(partial.render(snapshot=snapshot)).text_content()).strip()
+        element = lxml_html.fromstring(partial.render(snapshot=snapshot))
+        assert isinstance(element, lxml_html.HtmlElement)
+        return str(element.text_content()).strip()
 
     assert WEEKLY_PAUSED in text(PAUSED)
     assert "owner's call" not in text(PAUSED)  # a note can stop being true
@@ -436,7 +448,6 @@ def test_stamp_labels_pages_published_before_the_block_existed(old_site: Path) -
     assert stamp_site(old_site, PAUSED).pages_stamped == 8
     once = _tree(old_site)
     for page in _pages(old_site):
-        assert LABEL in _status(page).text_content(), page.name
         name = page.relative_to(old_site).as_posix()
         if name == "health.html":  # rendered again from health.json
             continue
@@ -445,7 +456,6 @@ def test_stamp_labels_pages_published_before_the_block_existed(old_site: Path) -
         block = text[text.index(INSERTED_MARKER) : text.index(END_MARKER) + len(END_MARKER) + 1]
         assert text.replace(block, "").encode() == before[name], name
     assert once[ARCHIVED] == before[ARCHIVED]
-    assert _status(old_site / WEEKLY).text_content() == WEEKLY_PAUSED
     stamp_site(old_site, PAUSED)
     assert _tree(old_site) == once
 
@@ -455,6 +465,47 @@ def test_stamp_labels_pages_published_before_the_block_existed(old_site: Path) -
     assert {n for n in after if after[n] != before[n]} == {"api/v0/health.json", "health.html"}
     stamp_site(old_site, ACTIVE)
     assert _tree(old_site) == after
+
+
+@pytest.mark.db
+def test_stamp_does_not_date_an_old_page_by_a_later_health_report(old_site: Path) -> None:
+    """``tell publish health`` can rewrite health.json weeks after the pages were built."""
+    path = old_site / "api" / "v0" / "health.json"
+
+    def stamp_with_health_from(generated_at: str, label: str) -> None:
+        path.write_text(json.dumps(_health(old_site) | {"generated_at": generated_at}))
+        stamp_site(old_site, PAUSED)
+        for page in _pages(old_site):
+            if page.name == "health.html":  # rendered from health.json, so its time is the page's
+                assert f"snapshot generated {label}." in _status(page).text_content()
+                continue
+            expected = WEEKLY_UNRECORDED if page == old_site / WEEKLY else UNRECORDED
+            status = _status(page)
+            assert status.text_content() == expected.format(label=label), page.name
+            assert f"snapshot generated {label}" not in status.text_content(), page.name
+            assert status.get("data-generated-at") is None, page.name
+            assert status.get("data-generated-label") is None, page.name
+
+    assert "As of 2026-10-06." in (old_site / "index.html").read_text(encoding="utf-8")
+    stamp_with_health_from("2026-11-23T12:00:00+00:00", "2026-11-23 12:00 UTC")
+    # The added block is no record either: a second stamp must not take a time from it.
+    stamp_with_health_from("2026-12-01T08:30:00+00:00", "2026-12-01 08:30 UTC")
+
+
+@pytest.mark.db
+def test_stamp_active_on_a_block_without_a_time_does_not_invent_one(site: Path) -> None:
+    index = site / "index.html"
+    text = index.read_text(encoding="utf-8")
+    start, end = text.index(START_MARKER), text.index(END_MARKER)
+    untimed = f'{START_MARKER}\n<p id="snapshot-status">Undated.</p>\n'
+    index.write_text(text[:start] + untimed + text[end:], encoding="utf-8")
+    stamp_site(site, ACTIVE)
+    status = _status(index)
+    assert status.text_content() == (
+        "This page is static and does not update itself. Its generation time was not recorded "
+        f"(health report generated {LABEL}), so treat everything here as historical."
+    )
+    assert status.get("data-generated-at") is None
 
 
 @pytest.mark.db
