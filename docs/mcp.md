@@ -69,8 +69,9 @@ variables below (ADR 0048). From a checkout:
 
 Ask: *"Who is in market on the demo watchlist, and why not the others?"* There are two snapshots:
 `--demo` is 2026-10-20, where one account is in market, and `--demo 2026-10-06` is two weeks
-earlier, where none is. Every result has `snapshot.status` `demo`, `watch_accounts` offers no
-form, and the `why_now_email` prompt asks for no draft. The demo is not in release 0.1.0.
+earlier, where none is. Every read tool result has `snapshot.status` `demo`, `watch_accounts` has
+`status` `demo` and offers no form, and the `why_now_email` prompt asks for no draft. The demo is
+not in release 0.1.0.
 
 ## Configuration
 
@@ -106,9 +107,10 @@ the user and to put the date in every sentence.
 
 ### `snapshot`: is this data current?
 
-tell serves a published snapshot, not live data. Every read tool also fetches
-`api/v0/health.json` and returns a `snapshot` object, evaluated against the clock of the machine
-`tell-mcp` runs on (ADR 0047):
+tell serves a published snapshot, not live data. Every read tool (`in_market`, `explain`,
+`events`, `coverage`) also fetches `api/v0/health.json` and returns a `snapshot` object, evaluated
+against the clock of the machine `tell-mcp` runs on (ADR 0047). `watch_accounts` reads no data, so
+it has no `snapshot`, only its own top-level `status`:
 
 ```json
 {
@@ -127,14 +129,20 @@ tell serves a published snapshot, not live data. Every read tool also fetches
 | --- | --- |
 | `demo` | The data is synthetic (demo mode). |
 | `paused` | `health.json` says collection is paused, whatever the age. `paused_since` is the declared start, when there is one. |
-| `stale` | The site was generated more than 24 hours ago. |
-| `current` | The site was generated no more than 24 hours ago. |
+| `stale` | `health.json` was generated more than 24 hours ago, or the `as_of` day (UTC) ended 24 hours ago or earlier. |
+| `current` | `health.json` was generated no more than 24 hours ago, and `as_of` is not too old. |
 | `unknown` | Neither a generation time nor a data date could be read. |
 
-The first matching row applies. When `health.json` is missing or unreadable the tool still
-answers: only data dated today (UTC) is then `current`, anything older is `stale`. `age_days`
-counts from `as_of` to `checked_at`. `coverage` takes `as_of` from its oldest row. `notice` is text
-the agent can repeat to the user.
+The first matching row applies. `health.json` can be published on its own, so a recent
+`generated_at` never makes old data `current`. Data as of 2026-10-06 is `stale` from 2026-10-08
+00:00 UTC at the latest; when the health report is the newer of the two, the notice says so. Until
+then a build from late on 2026-10-06 stays `current` for its full 24 hours, across midnight.
+
+When `health.json` is missing or unreadable the tool still answers: only data dated today (UTC)
+is then `current`, anything older is `stale`. `age_days`
+counts from `as_of` to `checked_at`. `coverage` takes `as_of` from its oldest row. An answer about
+domains tell does not monitor has no data date: `as_of` is null and `status` describes
+`health.json` alone. `notice` is text the agent can repeat to the user.
 
 ### Why an account is not in the answer
 

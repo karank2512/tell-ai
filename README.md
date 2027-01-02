@@ -57,7 +57,7 @@ The same accounts through an agent: `uv run tell-mcp --demo` is an MCP server ov
 
 ### In Claude Desktop or Cursor
 
-`tell-mcp` is a small stdio MCP server that reads tell's public static JSON. It needs no key and no account. What it reads is a published snapshot. In releases after 0.1.0 every answer carries `snapshot`, which says whether the data is current. Add this to `claude_desktop_config.json` (or Cursor's `~/.cursor/mcp.json`):
+`tell-mcp` is a small stdio MCP server that reads tell's public static JSON. It needs no key and no account. What it reads is a published snapshot. In releases after 0.1.0 every read tool result (`in_market`, `explain`, `events`, `coverage`) carries `snapshot`, which says whether the data is current. Add this to `claude_desktop_config.json` (or Cursor's `~/.cursor/mcp.json`):
 
 ```json
 { "mcpServers": { "tell": { "command": "uvx", "args": ["tell-mcp"],

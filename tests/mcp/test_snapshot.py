@@ -89,6 +89,76 @@ def test_a_snapshot_exactly_a_day_old_is_still_current(
         }, tool
 
 
+STALE_DESPITE_HEALTH = (
+    "Data as of 2026-10-06, 48 days old. tell's health report was generated more recently "
+    "(2026-11-23 12:00 UTC), but this data was not rebuilt with it. Treat every score and signal "
+    "as historical and say the date."
+)
+
+
+def test_a_newer_health_file_never_makes_old_data_current(
+    site: respx.MockRouter,
+    overrides: dict[str, httpx.Response | Exception],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``tell publish health`` rewrites health.json alone: accounts stay at 2026-10-06."""
+    health = _load("health.json") | {"generated_at": "2026-11-23T12:00:00+00:00"}
+    overrides[HEALTH] = httpx.Response(200, json=health)
+    _set_clock(monkeypatch, datetime(2026, 11, 23, 13, tzinfo=UTC))
+    results = _read_all()
+    assert set(results) == {"in_market", "explain", "events", "coverage"}
+    for tool, out in results.items():
+        snapshot = out["snapshot"]
+        assert snapshot["status"] == "stale", tool
+        assert (snapshot["as_of"], snapshot["age_days"]) == ("2026-10-06", 48), tool
+        assert snapshot["generated_at"] == "2026-11-23T12:00:00+00:00", tool
+        assert snapshot["notice"] == STALE_DESPITE_HEALTH, tool
+    prompt = asyncio.run(srv.why_now_email("northwind.example"))
+    assert prompt.startswith(
+        "Before anything else, tell the user that this is a historical snapshot as of 2026-10-06, "
+        f"not a current reading. {STALE_DESPITE_HEALTH}"
+    )
+    assert 'write "as of 2026-10-06" in each sentence' in prompt
+
+
+def test_a_late_build_stays_current_across_midnight(
+    site: respx.MockRouter,
+    overrides: dict[str, httpx.Response | Exception],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Built at 23:00 UTC, read 19 hours later: the date has changed, the data is not old."""
+    health = _load("health.json") | {"generated_at": "2026-10-06T23:00:00+00:00"}
+    overrides[HEALTH] = httpx.Response(200, json=health)
+    _set_clock(monkeypatch, datetime(2026, 10, 7, 18, tzinfo=UTC))
+    for tool, out in _read_all().items():
+        assert (out["snapshot"]["status"], out["snapshot"]["age_days"]) == ("current", 1), tool
+    prompt = asyncio.run(srv.why_now_email("northwind.example"))
+    assert prompt.startswith("Write the 'why now'")
+
+
+@pytest.mark.parametrize(
+    ("generated_at", "now", "expected"),
+    [
+        # A build of 2026-10-06 keeps its full 24 hours, whatever time of day it ran.
+        ("2026-10-06T00:00:00Z", "2026-10-07T00:00:00Z", "current"),
+        ("2026-10-06T23:59:59.999999Z", "2026-10-07T23:59:59.999999Z", "current"),
+        ("2026-10-06T23:00:00Z", "2026-10-07T23:00:00.000001Z", "stale"),
+        # health.json rebuilt later: the data date decides once its day ended 24 hours ago.
+        ("2026-10-07T20:00:00Z", "2026-10-07T23:59:59.999999Z", "current"),
+        ("2026-10-07T20:00:00Z", "2026-10-08T00:00:00Z", "stale"),
+        ("2026-10-08T00:00:01Z", "2026-10-08T00:00:01Z", "stale"),
+        # A fraction of a second counts at the 24-hour boundary, as it does on a page.
+        ("2026-10-06T12:00:00.500000Z", "2026-10-07T12:00:00.500000Z", "current"),
+        ("2026-10-06T12:00:00.500000Z", "2026-10-07T12:00:00.501000Z", "stale"),
+    ],
+)
+def test_the_boundary_of_data_from_2026_10_06(generated_at: str, now: str, expected: str) -> None:
+    snapshot = srv.snapshot_status(
+        "2026-10-06", {"generated_at": generated_at}, now=datetime.fromisoformat(now)
+    )
+    assert snapshot["status"] == expected
+
+
 def test_a_declared_pause_overrides_a_fresh_snapshot(
     site: respx.MockRouter, overrides: dict[str, httpx.Response | Exception]
 ) -> None:
@@ -344,6 +414,10 @@ def test_nothing_an_agent_reads_promises_a_schedule_or_a_present_tense(
         ):
             assert phrase not in text.lower(), (name, phrase)
     assert "`snapshot.status` is `stale` or `paused`" in srv.INSTRUCTIONS
+    assert (
+        "every read tool result (`in_market`, `explain`, `events`, `coverage`) carries `snapshot`"
+    ) in srv.INSTRUCTIONS
+    assert "snapshot" not in asyncio.run(srv.watch_accounts(["acme.com"], "w"))
 
 
 def _snapshot(status: str) -> dict[str, Any]:

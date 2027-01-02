@@ -77,7 +77,9 @@ MAX_COVERAGE_DOMAINS = 200
 MAX_EVENTS = 200
 
 STALE_AFTER = timedelta(hours=24)
-"""A snapshot older than this is stale; the site's pages use the same threshold (ADR 0047)."""
+"""A snapshot older than this is stale; the site's pages use the same threshold (ADR 0047).
+
+A data date is a whole UTC day, so its age is counted from the end of that day."""
 
 UNREAD_BOARD_PREFIXES = ("unsupported:", "dead:", "paused:")
 """``sources.coverage_note`` values that mean a job board exists or existed and is not read."""
@@ -96,7 +98,9 @@ V0_EVENTS_NOTE = (
 INSTRUCTIONS = (
     "tell reports public buying signals (hiring velocity, Form D funding, leadership changes, "
     "launches, expansion) for company domains, each with a receipt URL. It serves a published "
-    "snapshot, not live data: every tool result carries `as_of` and `snapshot`. When "
+    "snapshot, not live data: every read tool result (`in_market`, `explain`, `events`, "
+    "`coverage`) carries `snapshot`, which holds the `as_of` date of the data and its status. "
+    "`watch_accounts` reads no data and carries only its own `status`. When "
     "`snapshot.status` is `stale` or `paused`, state the `as_of` date and never describe a score, "
     "a signal or an empty result as current. `demo` means invented data about invented companies. "
     + CITE
@@ -237,19 +241,30 @@ def _paused_notice(as_of: str | None, label: str | None, since: str | None) -> s
     )
 
 
-def _stale_notice(as_of: str | None, label: str | None, age_days: int | None) -> str:
+def _stale_notice(
+    as_of: str | None, label: str | None, age_days: int | None, *, rebuilt: bool
+) -> str:
+    """``rebuilt``: the health report is recent, so only the data date shows the age."""
     if as_of is None:
         lead = f"Data generated {label}."
     else:
         days = "1 day" if age_days == 1 else f"{age_days} days"
         lead = f"Data as of {as_of}, {days} old."
-    cause = (
-        "tell's published snapshot has not been rebuilt for more than 24 hours, so scheduled "
-        "collection may be paused."
-        if label
-        else "The time of tell's last build could not be read, so scheduled collection may be "
-        "paused."
-    )
+    if label is None:
+        cause = (
+            "The time of tell's last build could not be read, so scheduled collection may be "
+            "paused."
+        )
+    elif rebuilt:
+        cause = (
+            f"tell's health report was generated more recently ({label}), but this data was not "
+            "rebuilt with it."
+        )
+    else:
+        cause = (
+            "tell's published snapshot has not been rebuilt for more than 24 hours, so scheduled "
+            "collection may be paused."
+        )
     return f"{lead} {cause} Treat every score and signal as historical and say the date."
 
 
@@ -260,9 +275,13 @@ def snapshot_status(
 
     ``as_of`` is the data date of the payload being returned, ``health`` the published
     ``health.json`` (``None`` when it could not be read). In order: synthetic data is ``demo``;
-    a pause the operator declared is ``paused`` whatever the age; a build more than
-    :data:`STALE_AFTER` old is ``stale``, else ``current``. Without a usable build time only data
-    dated today (UTC) is ``current``, which errs toward warning. With no date at all: ``unknown``.
+    a pause the operator declared is ``paused`` whatever the age; then the older of the two
+    dates decides. ``health.json`` can be published without the data, so a recent
+    ``generated_at`` proves nothing about the payload: the result is ``stale`` when the build is
+    more than :data:`STALE_AFTER` old, or when the whole ``as_of`` day (UTC) ended at least that
+    long ago, else ``current``. A build and its own ``as_of`` day always agree within the first
+    24 hours, across midnight too. Without a usable build time only data dated today (UTC) is
+    ``current``, which errs toward warning. With no date at all: ``unknown``.
     """
     health = health or {}
     collection = health.get("collection")
@@ -274,6 +293,9 @@ def snapshot_status(
     day = data_day.isoformat() if data_day else None
     label = f"{generated:%Y-%m-%d %H:%M} UTC" if generated else None
     age_days = (now.date() - data_day).days if data_day else None
+    old_build = generated is not None and now - generated > STALE_AFTER
+    # Strictly before: the day containing ``now - STALE_AFTER`` had not ended by then.
+    old_data = data_day is not None and data_day < (now - STALE_AFTER).date()
     if demo or declared == "demo":
         status = "demo"
         dated = f" as of {day}" if day else ""
@@ -287,9 +309,9 @@ def snapshot_status(
         notice = (
             "tell could not determine when this data was generated. Do not describe it as current."
         )
-    elif now - generated > STALE_AFTER if generated else data_day != now.date():
+    elif old_build or old_data or (generated is None and data_day != now.date()):
         status = "stale"
-        notice = _stale_notice(day, label, age_days)
+        notice = _stale_notice(day, label, age_days, rebuilt=not old_build)
     else:
         status = "current"
         facts = [f"as of {day}" if day else "", f"generated {label}" if label else ""]

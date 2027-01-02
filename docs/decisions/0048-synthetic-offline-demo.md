@@ -44,8 +44,9 @@ job board is on a vendor tell does not read.
 
 - `build.py` refuses inputs without `"synthetic": true`, a company domain that is not a reserved
   `.example` name, and a receipt URL on any other host unless the source policy excludes the input.
-- Every page carries the demo banner, `health.json` declares `collection.status` `demo`, and every
-  `tell-mcp` result has `snapshot.status` `demo`.
+- Every page carries the demo banner, `health.json` declares `collection.status` `demo`, every read
+  tool result (`in_market`, `explain`, `events`, `coverage`) has `snapshot.status` `demo`, and
+  `watch_accounts` has a top-level `status` of `demo`.
 - There are no rating links: nobody should label an invented signal. `watch_accounts` offers no
   request form, and `why_now_email` asks for no draft.
 - Receipt URLs are printed as text, marked as not resolving.

@@ -97,6 +97,17 @@ def test_each_command(bound: Engine, tmp_path: Path) -> None:
     assert (tmp_path / "site" / "health.html").is_file()
 
 
+def test_weekly_command_words_a_pause_as_a_past_fact(
+    bound: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page becomes an archive no publish rewrites (ADR 0047)."""
+    monkeypatch.setenv("TELL_COLLECTION_STATUS", "paused")
+    get_settings.cache_clear()
+    page = Path(_ok(["weekly", "--out", str(tmp_path)])["path"]).read_text(encoding="utf-8")
+    assert "Collection was paused when this page was labelled; nothing on this page" in page
+    assert "Collection is paused" not in page
+
+
 def test_bad_input_is_rejected(bound: Engine, tmp_path: Path) -> None:
     for args, message in (
         (["site", "--out", str(tmp_path), "--as-of", "yesterday"], "ISO date"),

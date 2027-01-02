@@ -41,11 +41,17 @@ from tests.publish import scenario as sc
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 LABEL = "2026-10-06 12:00 UTC"
+DATED_COPY = "Top movers, 7 days to 2026-10-06"
+UNDATED_COPY = "This week's top movers"
 ACTIVE = Collection("active")
 PAUSED = Collection("paused", since=date(2026, 10, 7), note="Resuming is the owner's call.")
 WEEKLY = "weekly/2026-W40.html"
 ARCHIVED = "weekly/2026-W39.html"
 STAMPED_PAGES = ("index.html", "health.html", WEEKLY, "form-d-filings.html")
+WEEKLY_PAUSED = (
+    f"Historical weekly snapshot generated {LABEL}. Collection was paused when this page was "
+    "labelled (since 2026-10-07); nothing on this page is current."
+)
 UNREACHABLE = "postgresql+psycopg://nobody@/nowhere?host=/nonexistent/socket"
 
 runner = CliRunner()
@@ -77,7 +83,10 @@ def site(render: Callable[[Path], Path], tmp_path: Path) -> Path:
 
 @pytest.fixture
 def old_site(site: Path, tmp_path: Path) -> Path:
-    """The same site as a build from before this change would have left it."""
+    """The same site as a build from before this change would have left it.
+
+    No status block, no script, no ``collection``, and the undated copy of that time.
+    """
     old = tmp_path / "old" / "site"
     shutil.copytree(site, old)
     block = re.compile(
@@ -86,6 +95,10 @@ def old_site(site: Path, tmp_path: Path) -> Path:
     for page in _pages(old):
         text = block.sub("", page.read_text(encoding="utf-8"))
         page.write_text(re.sub(r"<script>.*?</script>\n", "", text, flags=re.DOTALL))
+    index = old / "index.html"
+    text = index.read_text(encoding="utf-8")
+    assert text.count(DATED_COPY) == 1
+    index.write_text(text.replace(DATED_COPY, UNDATED_COPY), encoding="utf-8")
     health = old / "api" / "v0" / "health.json"
     obj = json.loads(health.read_text(encoding="utf-8"))
     del obj["collection"]
@@ -158,15 +171,47 @@ def test_collection_describes_only_a_pause() -> None:
 def test_snapshot_context_labels_the_time_or_only_the_day() -> None:
     exact = snapshot_context(sc.NOW, ACTIVE)
     assert exact["generated_label"] == LABEL
-    assert exact["generated_at"] == "2026-10-06T12:00:00+00:00"
+    assert exact["generated_at"] == "2026-10-06T12:00:00.000+00:00"
     assert exact["stale_after_hours"] == 24
     day = snapshot_context(datetime(2026, 10, 6, tzinfo=UTC), ACTIVE, exact=False)
     assert day["generated_label"] == "2026-10-06 (UTC)"
 
 
+def test_the_recorded_time_keeps_milliseconds_so_the_script_agrees_with_the_rule() -> None:
+    """Truncated to whole seconds, a page would turn stale half a second before the rule does."""
+    made = datetime(2026, 10, 6, 12, 0, 0, 500000, tzinfo=UTC)
+    snapshot = snapshot_context(made, ACTIVE)
+    assert snapshot["generated_at"] == "2026-10-06T12:00:00.500+00:00"
+    block = environment().get_template("snapshot_status.html").render(snapshot=snapshot)
+    found = re.search(r'data-generated-at="([^"]*)"', block)
+    assert found is not None
+    recorded = datetime.fromisoformat(found.group(1))
+    assert recorded == made
+    for now, expected in (
+        (made + timedelta(hours=24), "current"),
+        (made + timedelta(hours=24, milliseconds=1), "stale"),
+    ):
+        assert snapshot_state(made, now, ACTIVE) == expected
+        assert snapshot_state(recorded, now, ACTIVE) == expected  # what the script compares
+
+
+def test_a_weekly_edition_words_a_pause_as_a_past_fact() -> None:
+    partial = environment().get_template("snapshot_status.html")
+
+    def text(collection: Collection) -> str:
+        snapshot = snapshot_context(sc.NOW, collection, weekly_edition=True)
+        return str(lxml_html.fromstring(partial.render(snapshot=snapshot)).text_content()).strip()
+
+    assert WEEKLY_PAUSED in text(PAUSED)
+    assert "owner's call" not in text(PAUSED)  # a note can stop being true
+    undated = text(Collection("paused"))
+    assert "Collection was paused when this page was labelled; nothing on this page" in undated
+    assert "does not update itself" in text(ACTIVE)
+
+
 def test_a_page_without_a_build_time_is_dated_to_the_start_of_its_day() -> None:
     snapshot = page_context(sc.AS_OF, None, "2026-W40", "")["snapshot"]
-    assert snapshot["generated_at"] == "2026-10-06T00:00:00+00:00"  # never later than the build
+    assert snapshot["generated_at"] == "2026-10-06T00:00:00.000+00:00"  # never later than the build
     assert snapshot["generated_label"] == "2026-10-06 (UTC)"
 
 
@@ -279,9 +324,11 @@ def test_a_declared_pause_is_on_every_page(
         status = _status(page)
         assert status.get("class") == "banner paused", page.name
         assert status.text_content() == (
-            "Collection is paused since 2026-10-07. This page is a historical snapshot generated "
-            f"{LABEL}. Nothing on it is current."
-        )
+            WEEKLY_PAUSED
+            if page == site / WEEKLY
+            else "Collection is paused since 2026-10-07. This page is a historical snapshot "
+            f"generated {LABEL}. Nothing on it is current."
+        ), page.name
         assert "<script" not in page.read_text(encoding="utf-8"), page.name
     assert _health(site)["collection"] == {"status": "paused", "since": "2026-10-07"}
 
@@ -359,6 +406,9 @@ def test_stamp_labels_a_rendered_tree_and_active_restores_it(site: Path) -> None
     once = _tree(site)
     for page in _pages(site):
         text = _status(page).text_content()
+        if page == site / WEEKLY:
+            assert text == WEEKLY_PAUSED
+            continue
         assert text.startswith("Collection is paused since 2026-10-07."), page.name
         assert text.endswith("Resuming is the owner's call."), page.name
         assert LABEL in text
@@ -395,6 +445,7 @@ def test_stamp_labels_pages_published_before_the_block_existed(old_site: Path) -
         block = text[text.index(INSERTED_MARKER) : text.index(END_MARKER) + len(END_MARKER) + 1]
         assert text.replace(block, "").encode() == before[name], name
     assert once[ARCHIVED] == before[ARCHIVED]
+    assert _status(old_site / WEEKLY).text_content() == WEEKLY_PAUSED
     stamp_site(old_site, PAUSED)
     assert _tree(old_site) == once
 
@@ -404,6 +455,22 @@ def test_stamp_labels_pages_published_before_the_block_existed(old_site: Path) -
     assert {n for n in after if after[n] != before[n]} == {"api/v0/health.json", "health.html"}
     stamp_site(old_site, ACTIVE)
     assert _tree(old_site) == after
+
+
+@pytest.mark.db
+def test_stamp_leaves_old_page_copy_for_the_next_publish(
+    old_site: Path, render: Callable[[Path], Path]
+) -> None:
+    """On a site published before the block existed the stamp adds a banner and edits nothing."""
+    stamp_site(old_site, PAUSED)
+    index = (old_site / "index.html").read_text(encoding="utf-8")
+    assert index.index("Collection is paused since 2026-10-07.") < index.index(UNDATED_COPY)
+    assert DATED_COPY not in index
+    render(old_site.parent)
+    index = (old_site / "index.html").read_text(encoding="utf-8")
+    assert DATED_COPY in index
+    assert UNDATED_COPY not in index
+    assert "Collection is paused" not in index
 
 
 @pytest.mark.db
@@ -425,13 +492,44 @@ def test_stamp_keeps_the_time_a_page_recorded_itself(site: Path) -> None:
 
 
 @pytest.mark.db
-def test_a_normal_render_overwrites_every_stamped_file(
+def test_a_normal_render_in_the_same_week_overwrites_every_stamped_file(
     site: Path, old_site: Path, render: Callable[[Path], Path]
 ) -> None:
     fresh = _tree(site)
     stamp_site(old_site, PAUSED)
     render(old_site.parent)
     assert _tree(old_site) == fresh
+
+
+@pytest.mark.db
+def test_no_page_says_collection_is_paused_after_it_resumed_weeks_later(
+    site: Path, db_session: Session, scenario: sc.Scenario
+) -> None:
+    """The weekly page stamped during the pause is an archive by then and is not rewritten."""
+    stamp_site(site, PAUSED)
+    stamped = (site / WEEKLY).read_bytes()
+    resumed = sc.NOW + timedelta(days=48)
+    result = render_site(
+        db_session,
+        site.parent,
+        as_of=resumed.date(),
+        now=resumed,
+        profiles=scenario.profiles,
+        sha=SHA,
+    )
+    assert result.weekly == "2026-W47"
+    for name in ("weekly/2026-W47.html", "health.html", "index.html", "form-d-filings.html"):
+        status = _status(site / name)
+        assert status.get("data-collection") == "active", name
+        assert "Snapshot generated 2026-11-23 12:00 UTC" in status.text_content(), name
+    assert _health(site)["collection"] == {"status": "active"}
+
+    assert (site / WEEKLY).read_bytes() == stamped
+    assert _status(site / WEEKLY).text_content() == WEEKLY_PAUSED
+    pages = sorted(site.rglob("*.html"))
+    assert site / WEEKLY in pages
+    for page in pages:
+        assert "Collection is paused" not in page.read_text(encoding="utf-8"), page.name
 
 
 @pytest.mark.db

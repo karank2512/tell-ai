@@ -4,7 +4,8 @@ A page produced at time T is read at any later time, so nothing on it may be tru
 T. Three layers, strongest first:
 
 1. **A declared pause wins.** When the operator sets ``TELL_COLLECTION_STATUS=paused``,
-   every page and ``health.json`` say so, whatever the artifact's age.
+   every page and ``health.json`` say so, whatever the artifact's age. A weekly page becomes
+   an archive that no later build rewrites, so it says so in the past tense.
 2. **Age is evaluated where the reading happens.** ``tell-mcp`` compares
    ``health.json``'s ``generated_at`` with its own clock; on a page, the inline script in
    ``base.html`` does the same. :func:`snapshot_state` is the rule both follow.
@@ -115,21 +116,31 @@ def snapshot_state(generated_at: datetime, now: datetime, collection: Collection
 
 
 def snapshot_context(
-    generated_at: datetime, collection: Collection, *, exact: bool = True
+    generated_at: datetime,
+    collection: Collection,
+    *,
+    exact: bool = True,
+    weekly_edition: bool = False,
 ) -> dict[str, Any]:
     """The ``snapshot`` variable of ``base.html`` and ``snapshot_status.html``.
 
     ``exact`` is false when only the day is known: the label then names the day alone.
+    ``weekly_edition`` marks a page that outlives the next build (``weekly/*.html``): a pause
+    is then worded as a past fact, which stays true after collection resumes.
+
+    ``generated_at`` keeps milliseconds, the precision of the browser clock it is compared
+    with, so the script in ``base.html`` and :func:`snapshot_state` agree at the boundary.
     """
     return {
         "collection": collection.status,
         "since": collection.since.isoformat() if collection.since is not None else None,
         "note": collection.note,
-        "generated_at": generated_at.isoformat(timespec="seconds"),
+        "generated_at": generated_at.isoformat(timespec="milliseconds"),
         "generated_label": generated_at.strftime(
             "%Y-%m-%d %H:%M UTC" if exact else "%Y-%m-%d (UTC)"
         ),
         "stale_after_hours": int(STALE_AFTER / timedelta(hours=1)),
+        "weekly_edition": weekly_edition,
     }
 
 
@@ -213,9 +224,13 @@ def stamp_site(site_dir: Path, collection: Collection) -> StampResult:
     other value; ``health.html`` is rendered again from it; ``index.html``,
     ``form-d-filings.html``, every ``companies/*.html`` and the weekly page
     ``api/v0/weekly/latest.json`` names have their status block replaced (or added before
-    ``<main>``); ``style.css`` is copied so the block is styled. Archived weekly pages, the
-    redirect stub and every other JSON file are left alone. Running it twice writes the same
-    bytes, and the next :func:`tell.publish.site.render_site` overwrites every stamped file.
+    ``<main>``); ``style.css`` is copied so the block is styled. Apart from ``health.html`` no
+    page's own copy changes. Archived weekly pages, the redirect stub and every other JSON file
+    are left alone. Running it twice writes the same bytes.
+
+    The next active :func:`tell.publish.site.render_site` overwrites every stamped file except a
+    weekly page whose week is over by then. That page is an archive, so its block is worded to
+    stay true after collection resumes.
 
     Everything is computed before anything is written: :class:`StampError` means the tree
     is as it was.
@@ -261,7 +276,9 @@ def stamp_site(site_dir: Path, collection: Collection) -> StampResult:
         *sorted((site_dir / "companies").glob("*.html")),
     ):
         if path.is_file():
-            pages[path] = _stamped(path, _read(path), snapshot, partial)
+            pages[path] = _stamped(
+                path, _read(path), snapshot | {"weekly_edition": path == weekly_page}, partial
+            )
 
     for path, text in pages.items():
         path.write_bytes(text.encode("utf-8"))

@@ -274,7 +274,9 @@ def weekly_command(
             site, env, filings, as_of=now.date(), sha=sha, generated_at=now
         )
         html = env.get_template("weekly.html").render(
-            **page_context(now.date(), sha, chosen.label, "../", generated_at=now),
+            **page_context(
+                now.date(), sha, chosen.label, "../", generated_at=now, weekly_edition=True
+            ),
             w=weekly_view(data, set()),
             digest=filings_page,
         )
@@ -327,7 +329,8 @@ def stamp_command(
         str | None, typer.Option("--since", help="When the pause began (ISO date).")
     ] = None,
     note: Annotated[
-        str | None, typer.Option("--note", help="One sentence shown after the pause.")
+        str | None,
+        typer.Option("--note", help="One sentence shown after the pause (not on the weekly page)."),
     ] = None,
 ) -> None:
     """Label the site already in OUT/site as paused or active. Uses no database."""

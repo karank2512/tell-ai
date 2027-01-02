@@ -176,11 +176,19 @@ ADR 0047. Code: `tell/publish/status.py`, `snapshot_status.html` and the script 
 
 - **On every page**, under the header: when it was generated, that it does not update itself, and
   that it is historical once that time is more than 24 hours ago. An inline script compares the
-  recorded time with the reader's clock and turns the line into a red "Stale snapshot" banner once
-  it is more than 24 hours old. With scripts off the line stays true as written.
+  recorded time (kept to the millisecond) with the reader's clock and turns the line into a red
+  "Stale snapshot" banner once it is more than 24 hours old. With scripts off the line stays true as
+  written.
 - **A declared pause.** `TELL_COLLECTION_STATUS=paused`, optionally with
   `TELL_COLLECTION_PAUSED_SINCE=YYYY-MM-DD`, replaces the line with "Collection is paused" on every
-  page and sets `collection` in `health.json`, whatever the age of the build.
+  page and sets `collection` in `health.json`, whatever the age of the build. The weekly page is the
+  exception: it reads "Historical weekly snapshot generated T. Collection was paused when this page
+  was labelled (since D); nothing on this page is current.", without the operator's note.
+- **What clears it.** A normal active publish overwrites `index.html`, `health.html`,
+  `form-d-filings.html`, `companies/*.html` and the current week's page, so a pause label on any of
+  those goes with it. Archived weekly editions are never rendered again (only the rows of a company
+  that opted out are removed, 4a). One that was labelled during a pause keeps its label after
+  collection resumes, which is why that label is in the past tense and dated.
 - **Labelling a tree that is already published.** When the publisher is off, nothing renders, so
   the setting alone changes nothing. Run the stamp on a `tell-data` checkout, then commit and push
   it:
@@ -193,9 +201,15 @@ ADR 0047. Code: `tell/publish/status.py`, `snapshot_status.html` and the script 
   `api/v0/health.json` (every other value is kept), renders `health.html` from that file, replaces
   the status block on `index.html`, `form-d-filings.html`, the account pages and the weekly page
   `latest.json` names (or adds one before `<main>` on a page that has none), and copies
-  `style.css`. Archived weekly pages are not touched. Running it twice changes nothing more,
-  `--status active` lifts the label, and a normal publish overwrites every stamped file. A tree
-  without a valid `health.json` is refused with exit code 1 and left as it was.
+  `style.css`. Weekly pages archived before the stamp are not touched. Running it twice changes
+  nothing more, and `--status active` lifts the label again, on the weekly page only while it is
+  still the one `latest.json` names. A tree without a valid `health.json` is refused with exit code 1
+  and left as it was.
+- **A site published before this change.** The stamp inserts the pause banner at the top of each page
+  and does not rewrite the copy below it, so an old page can still say "This week's top movers" under
+  the banner. That copy is replaced when the page is next rendered by an active publish; on a weekly
+  page that is by then an archive it stays. `health.html` is the exception: it is rendered again from
+  `health.json`, so its wording is new at once.
 
 ## 7. Slack digest timing
 

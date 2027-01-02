@@ -304,11 +304,13 @@ def page_context(
     root: str,
     *,
     generated_at: datetime | None = None,
+    weekly_edition: bool = False,
 ) -> dict[str, Any]:
     """Variables every page's ``base.html`` needs (``root`` is the relative path to site/).
 
     Without ``generated_at`` the page is dated to the start of ``as_of`` and names the day
     alone. That is never later than the real build, so the page can only look stale sooner.
+    ``weekly_edition`` is for ``weekly/*.html``, which no later build rewrites.
     """
     settings = get_settings()
     by = generated_by(sha)
@@ -326,6 +328,7 @@ def page_context(
             generated_at or datetime.combine(as_of, time(), UTC),
             collection_from_settings(),
             exact=generated_at is not None,
+            weekly_edition=weekly_edition,
         ),
     }
 
@@ -648,7 +651,7 @@ def render_site(
     _write(
         site / "weekly" / f"{week.label}.html",
         env.get_template("weekly.html").render(
-            **page_context(as_of, commit, week.label, "../", generated_at=now),
+            **page_context(as_of, commit, week.label, "../", generated_at=now, weekly_edition=True),
             w=weekly_page,
             digest=filings_page,
         ),

@@ -43,19 +43,22 @@ the top two signals with their receipt URLs. Tool descriptions ask the agent to 
 
 ## Is the data current?
 
-tell serves a published snapshot, not live data. Every read tool returns `snapshot`, with
-`status` (`current`, `stale`, `paused`, `demo` or `unknown`), `as_of`, `generated_at`, `age_days`
-and a `notice` the agent can repeat. A snapshot generated more than 24 hours ago is `stale`; one
-published while collection is switched off is `paused`. In both cases the scores are historical:
-give the date.
+tell serves a published snapshot, not live data. Every read tool result (`in_market`, `explain`,
+`events`, `coverage`) carries `snapshot`, with `status` (`current`, `stale`, `paused`, `demo` or
+`unknown`), `as_of`, `generated_at`, `age_days` and a `notice` the agent can repeat.
+`watch_accounts` reads no data and has only a top-level `status`. A snapshot generated more than 24
+hours ago is `stale`, and so is data whose `as_of` day ended that long ago, even when the site's
+health report is newer. One published while collection is switched off is `paused`. In all of these
+cases the scores are historical: give the date.
 
 Version 0.1.0 predates `snapshot`; there `in_market` and `coverage` return bare lists.
 
 ## Demo mode
 
 `tell-mcp --demo` serves three invented accounts (watchlist `demo`) from files packaged with the
-server: no network, no key. `--demo 2026-10-06` is the earlier of its two dates. Every result is
-labelled `demo`. Not in release 0.1.0; until the next release, run it from a checkout with
+server: no network, no key. `--demo 2026-10-06` is the earlier of its two dates. Every read
+tool result has `snapshot.status` `demo`, and `watch_accounts` has `status` `demo`. Not in
+release 0.1.0; until the next release, run it from a checkout with
 `uv run tell-mcp --demo`.
 
 ## Configuration
