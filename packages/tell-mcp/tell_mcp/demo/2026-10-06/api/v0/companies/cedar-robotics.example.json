@@ -1,0 +1,33 @@
+{
+  "domain": "cedar-robotics.example",
+  "name": "Cedar Example Robotics",
+  "as_of": "2026-10-06",
+  "profile": "default",
+  "score": 26.0,
+  "contributions": [
+    {
+      "type": "funding",
+      "contribution": 24.2,
+      "occurred_at": "2026-09-25",
+      "summary": "Form D: $4,000,000 offering",
+      "url": "https://filings.cedar-robotics.example/form-d/SYNTHETIC-CEDAR-FORM-D-1"
+    },
+    {
+      "type": "leadership",
+      "contribution": 1.8,
+      "occurred_at": "2026-09-28",
+      "summary": "8-K Item 5.02 (departure or appointment of officers)",
+      "url": "https://filings.cedar-robotics.example/8-k/SYNTHETIC-CEDAR-8K-1"
+    }
+  ],
+  "open_postings": 0,
+  "long_open_roles": 0,
+  "sources": {
+    "ats": "no_board",
+    "edgar_cik": "0009990103",
+    "news": false,
+    "coverage_note": "unsupported:workday"
+  },
+  "generated_by": "https://github.com/karank2512/tell-ai/tree/main/tell/demo",
+  "why_not_higher": []
+}

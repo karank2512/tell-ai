@@ -9,6 +9,7 @@ a { color: var(--bar); }
 .foot { border-top: 1px solid var(--line); margin-top: 32px; font-size: 14px; }
 table.list { width: 100%; border-collapse: collapse; }
 table.list th, table.list td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.scroll, pre { overflow-x: auto; }
 .num { text-align: right !important; font-variant-numeric: tabular-nums; }
 .up { color: var(--good); }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; }
@@ -20,6 +21,7 @@ ul.bars { list-style: none; padding: 0; }
 .bar { background: var(--line); height: 10px; border-radius: 5px; overflow: hidden; }
 .bar span { display: block; height: 100%; background: var(--bar); }
 .receipt, .thumbs { font-size: 14px; }
+.receipt { overflow-wrap: anywhere; }
 .thumbs { color: var(--muted); }
 ul.postings { font-size: 14px; margin: 4px 0; }
 .long-open, .long-open a { color: #9e9e9e; }

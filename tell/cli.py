@@ -36,6 +36,8 @@ Top-level commands, matching the spec section 11 workflow YAML:
 * ``api``: v1 key management (:mod:`tell.api.cli`).
 * ``intake``: the intake form's sheet into watchlists (:mod:`tell.intake.cli`).
 * ``crm hubspot check | setup | push DOMAIN``: the HubSpot write-back (:mod:`tell.crm.cli`).
+* ``demo render --out DIR``: the offline synthetic demo as static pages, no database
+  (:mod:`tell.demo.cli`).
 * ``discover``, ``seed-yc`` (alias of ``discover seed-yc``), ``backtest``, ``version``.
 
 The global flag ``tell --manual <command>`` marks every ``runs`` row the command records
@@ -79,6 +81,7 @@ from tell.collectors.base import RunResult, finish_run, set_manual_run, start_ru
 from tell.config import get_settings
 from tell.crm import cli as crm_cli
 from tell.db import session_scope
+from tell.demo import cli as demo_cli
 from tell.discovery import cli as discovery_cli
 from tell.http import make_client
 from tell.intake import cli as intake_cli
@@ -811,6 +814,7 @@ app.add_typer(backtest_cli.app, name="backtest")
 app.add_typer(api_cli.app, name="api")
 app.add_typer(intake_cli.app, name="intake")
 app.add_typer(crm_cli.app, name="crm")
+app.add_typer(demo_cli.app, name="demo")
 
 # Aliases matching the spec section 11 workflow lines verbatim.
 app.command("notify")(publish_cli.notify_command)

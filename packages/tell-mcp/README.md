@@ -51,6 +51,13 @@ give the date.
 
 Version 0.1.0 predates `snapshot`; there `in_market` and `coverage` return bare lists.
 
+## Demo mode
+
+`tell-mcp --demo` serves three invented accounts (watchlist `demo`) from files packaged with the
+server: no network, no key. `--demo 2026-10-06` is the earlier of its two dates. Every result is
+labelled `demo`. Not in release 0.1.0; until the next release, run it from a checkout with
+`uv run tell-mcp --demo`.
+
 ## Configuration
 
 | Variable | Default | Meaning |
@@ -58,6 +65,7 @@ Version 0.1.0 predates `snapshot`; there `in_market` and `coverage` return bare 
 | `TELL_BASE_URL` | `https://karank2512.github.io/tell-data` | The static site to read |
 | `TELL_API_KEY`, `TELL_API_URL` | unset | Both set: read companies and watchlists from the FastAPI service with a Bearer key |
 | `TELL_INTAKE_FORM_URL` | unset | Intake form for `watch_accounts` (default: the repo's "Watch these domains" issue form) |
+| `TELL_DEMO` | unset | `latest` or a demo date: the same as `--demo` |
 
 ## v0 limitations
 

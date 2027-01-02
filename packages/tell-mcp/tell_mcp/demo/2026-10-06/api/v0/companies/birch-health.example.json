@@ -1,0 +1,44 @@
+{
+  "domain": "birch-health.example",
+  "name": "Birch Example Health",
+  "as_of": "2026-10-06",
+  "profile": "default",
+  "score": 0.5,
+  "contributions": [
+    {
+      "type": "hiring_velocity",
+      "role_family": "engineering",
+      "contribution": 0.5,
+      "occurred_at": "2026-09-14",
+      "summary": "3 new engineering roles in 7 days vs 0.5 baseline",
+      "url": "https://boards.birch-health.example/lever/birch-example",
+      "postings": [
+        {
+          "title": "Backend Engineer, Scheduling",
+          "posted_at": "2026-09-14",
+          "url": "https://boards.birch-health.example/lever/birch-example/jobs/eng-sep-1"
+        },
+        {
+          "title": "Data Engineer",
+          "posted_at": "2026-09-14",
+          "url": "https://boards.birch-health.example/lever/birch-example/jobs/eng-sep-2"
+        },
+        {
+          "title": "Site Reliability Engineer",
+          "posted_at": "2026-09-14",
+          "url": "https://boards.birch-health.example/lever/birch-example/jobs/eng-sep-3"
+        }
+      ]
+    }
+  ],
+  "open_postings": 6,
+  "long_open_roles": 0,
+  "sources": {
+    "ats": "lever:birch-example",
+    "edgar_cik": null,
+    "news": true,
+    "coverage_note": "lever:birch-example"
+  },
+  "generated_by": "https://github.com/karank2512/tell-ai/tree/main/tell/demo",
+  "why_not_higher": []
+}

@@ -13,8 +13,14 @@ from tell.models import Base
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURES_DIR = REPO_ROOT / "tests" / "fixtures"
-FIXTURE_DIRS = (FIXTURES_DIR, REPO_ROOT / "packages" / "tell-mcp" / "tests" / "fixtures")
-"""Every recorded-fixture tree in the repository, the tell-mcp workspace package included."""
+FIXTURE_DIRS = (
+    FIXTURES_DIR,
+    REPO_ROOT / "packages" / "tell-mcp" / "tests" / "fixtures",
+    REPO_ROOT / "packages" / "tell-mcp" / "tell_mcp" / "demo",
+    REPO_ROOT / "tell" / "demo",
+)
+"""Every recorded-fixture tree in the repository, the tell-mcp workspace package and the
+synthetic demo included."""
 
 FORBIDDEN_COLUMNS = {"email", "phone", "first_name", "last_name"}
 FORBIDDEN_SUFFIXES = ("_email", "_phone")
@@ -47,7 +53,13 @@ def test_no_pii_columns_in_any_model() -> None:
 
 
 def _fixture_files() -> list[Path]:
-    return sorted(p for root in FIXTURE_DIRS for p in root.rglob("*") if p.is_file())
+    """The data files; the demo trees hold modules too, where ``@`` is a decorator."""
+    return sorted(
+        p
+        for root in FIXTURE_DIRS
+        for p in root.rglob("*")
+        if p.is_file() and p.suffix not in {".py", ".pyc"}
+    )
 
 
 def _strip_url(match: re.Match[str]) -> str:

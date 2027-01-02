@@ -14,6 +14,8 @@ Five tools and one prompt over tell's public static JSON (``TELL_BASE_URL``):
 Every read tool's result carries ``snapshot`` (:func:`snapshot_status`, ADR 0047): whether the
 data is current, stale, paused or a demo, evaluated against this machine's clock on each call.
 
+``tell-mcp --demo [DATE]`` serves the packaged synthetic demo instead (ADR 0048, offline).
+
 Every tool is a plain ``async`` function registered with the SDK's decorator, so tests
 call them directly. Network and HTTP failures surface as tool errors (``ToolError``: the
 client sees ``isError`` with a one-line message); the server never exits on them.
@@ -30,7 +32,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from urllib.parse import quote, urlencode
 
-from tell_mcp import __version__
+from tell_mcp import __version__, demo
 from tell_mcp.client import TellClient, TellError, normalize_domain, normalize_slug
 
 try:  # mcp >= 2: FastMCP was renamed MCPServer.
@@ -105,12 +107,15 @@ INSTRUCTIONS = (
 mcp = MCPServer(name="tell", instructions=INSTRUCTIONS)
 
 
-def _client() -> TellClient:
-    return TellClient.from_env()
-
-
 def _fail(exc: Exception) -> ToolError:
     return ToolError(str(exc))
+
+
+def _client() -> TellClient:
+    try:
+        return TellClient.from_env()
+    except TellError as exc:  # an unknown TELL_DEMO: never fall back to real data
+        raise _fail(exc) from exc
 
 
 # --- helpers ----------------------------------------------------------------------------------
@@ -312,8 +317,8 @@ async def _health(client: TellClient) -> dict[str, Any] | None:
         return None
 
 
-def _snapshot(as_of: Any, health: Mapping[str, Any] | None) -> dict[str, Any]:
-    return snapshot_status(as_of, health, now=_now())
+def _snapshot(client: TellClient, as_of: Any, health: Mapping[str, Any] | None) -> dict[str, Any]:
+    return snapshot_status(as_of, health, now=_now(), demo=client.demo)
 
 
 # --- tools ------------------------------------------------------------------------------------
@@ -341,6 +346,20 @@ async def watch_accounts(domains: list[str], watchlist: str) -> dict[str, Any]:
     included, overflow = good[:MAX_DOMAINS], good[MAX_DOMAINS:]
     slug = _slugify(name)
     client = _client()
+    if client.demo:
+        return {
+            "status": "demo",
+            "watchlist": name,
+            "slug": slug,
+            "domains": included,
+            "not_included": overflow,
+            "invalid": bad,
+            "form_url": None,
+            "message": (
+                "This is the synthetic demo: nothing can be requested from it and nothing was "
+                f"sent. Its only watchlist is {demo.WATCHLIST!r}; read it with in_market."
+            ),
+        }
     public = not os.environ.get("TELL_INTAKE_FORM_URL")
     message = (
         f"tell v0 cannot create a watchlist. form_url opens a request form for {len(included)} "
@@ -535,7 +554,7 @@ async def in_market(
     return {
         "watchlist": slug,
         "as_of": as_of.isoformat() if as_of else None,
-        "snapshot": _snapshot(data.get("as_of"), health),
+        "snapshot": _snapshot(client, data.get("as_of"), health),
         "filters": {"since_days": since_days, "min_score": min_score, "families": families},
         "accounts": accounts,
         "not_in_market": explain_exclusions(
@@ -579,7 +598,7 @@ async def explain(domain: str) -> dict[str, Any]:
         return {
             "domain": name,
             "monitored": False,
-            "snapshot": _snapshot(None, health),
+            "snapshot": _snapshot(client, None, health),
             "message": _not_monitored(name),
         }
     return {
@@ -588,7 +607,7 @@ async def explain(domain: str) -> dict[str, Any]:
         "contributions": _contributions(company),
         "why_not_higher": [w for w in company.get("why_not_higher") or () if isinstance(w, dict)],
         "account_page": client.account_page(name),
-        "snapshot": _snapshot(company.get("as_of"), health),
+        "snapshot": _snapshot(client, company.get("as_of"), health),
     }
 
 
@@ -672,7 +691,7 @@ async def events(
         return {
             "domain": name,
             "monitored": False,
-            "snapshot": _snapshot(None, health),
+            "snapshot": _snapshot(client, None, health),
             "events": [],
             "message": _not_monitored(name),
         }
@@ -681,7 +700,7 @@ async def events(
         "domain": name,
         "monitored": True,
         "as_of": company.get("as_of"),
-        "snapshot": _snapshot(company.get("as_of"), health),
+        "snapshot": _snapshot(client, company.get("as_of"), health),
         "events": found,
         "truncated": truncated,
         "note": V0_EVENTS_NOTE,
@@ -787,7 +806,8 @@ async def coverage(domains: list[str]) -> dict[str, Any]:
         _health(client), asyncio.gather(*(one(raw) for raw in domains))
     )
     days = [day for row in rows if (day := _day(row.get("as_of")))]
-    return {"snapshot": _snapshot(min(days).isoformat() if days else None, health), "domains": rows}
+    as_of = min(days).isoformat() if days else None
+    return {"snapshot": _snapshot(client, as_of, health), "domains": rows}
 
 
 # --- prompt -----------------------------------------------------------------------------------
@@ -880,13 +900,13 @@ async def why_now_email(domain: str) -> str:
     try:
         client = _client()
         company, health = await asyncio.gather(client.company(name), _health(client))
-    except TellError as exc:
+    except (TellError, ToolError) as exc:
         return (
             f"tell's data for {name} could not be fetched ({exc}). Tell the user, and do not "
             "write a 'why now' without receipts."
         )
     as_of = company.get("as_of") if company else None
-    return why_now_text(name, company, _snapshot(as_of, health))
+    return why_now_text(name, company, _snapshot(client, as_of, health))
 
 
 # --- entry point ------------------------------------------------------------------------------
@@ -902,17 +922,31 @@ def _parser() -> argparse.ArgumentParser:
         epilog=(
             "Environment: TELL_BASE_URL (default https://karank2512.github.io/tell-data), "
             "TELL_API_KEY and TELL_API_URL (optional, the FastAPI service), "
-            "TELL_INTAKE_FORM_URL (optional watchlist intake form). "
+            "TELL_INTAKE_FORM_URL (optional watchlist intake form), "
+            "TELL_DEMO (latest or a date: same as --demo). "
             "Docs: https://github.com/karank2512/tell-ai/blob/main/docs/mcp.md"
         ),
     )
     parser.add_argument("--version", action="version", version=f"tell-mcp {__version__}")
+    parser.add_argument(
+        "--demo",
+        nargs="?",
+        const=demo.DEFAULT_DATE,
+        choices=demo.DATES,
+        metavar="DATE",
+        help=(
+            "serve the packaged synthetic demo (invented accounts, offline) as of DATE: "
+            f"{' or '.join(demo.DATES)} (default {demo.DEFAULT_DATE})"
+        ),
+    )
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    """``tell-mcp``: parse ``--help`` / ``--version``, then serve MCP over stdio."""
-    _parser().parse_args(argv)
+    """``tell-mcp``: parse ``--help``, ``--version`` and ``--demo``, then serve over stdio."""
+    args = _parser().parse_args(argv)
+    if args.demo:
+        os.environ["TELL_DEMO"] = args.demo
     mcp.run("stdio")
 
 

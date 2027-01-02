@@ -50,6 +50,28 @@ should cite a URL for every signal it mentions.
 From a checkout: `uv sync`, then `uv run tell-mcp` (or point the config's `command` at
 `uv` with `args: ["run", "--directory", "<checkout>", "tell-mcp"]`).
 
+## Demo mode: synthetic data, offline
+
+`tell-mcp --demo` serves three invented accounts on the watchlist `demo` instead of the public
+site. It reads files packaged with the server, opens no connection and ignores the other
+variables below (ADR 0048). From a checkout:
+
+```json
+{
+  "mcpServers": {
+    "tell-demo": {
+      "command": "uv",
+      "args": ["run", "--directory", "<checkout>", "tell-mcp", "--demo"]
+    }
+  }
+}
+```
+
+Ask: *"Who is in market on the demo watchlist, and why not the others?"* There are two snapshots:
+`--demo` is 2026-10-20, where one account is in market, and `--demo 2026-10-06` is two weeks
+earlier, where none is. Every result has `snapshot.status` `demo`, `watch_accounts` offers no
+form, and the `why_now_email` prompt asks for no draft. The demo is not in release 0.1.0.
+
 ## Configuration
 
 | Variable | Default | Meaning |
@@ -58,6 +80,7 @@ From a checkout: `uv sync`, then `uv run tell-mcp` (or point the config's `comma
 | `TELL_API_KEY` | unset | Bearer key for the FastAPI service (v1, not deployed yet). |
 | `TELL_API_URL` | unset | Base URL of the FastAPI service. Used only together with `TELL_API_KEY`. |
 | `TELL_INTAKE_FORM_URL` | unset | Watchlist intake form; `{domains}` / `{watchlist}` placeholders are filled in. Without it, `watch_accounts` links the repo's "Watch these domains" issue form. |
+| `TELL_DEMO` | unset | `latest` (or `1`, `true`) or a demo date: the same as `--demo`. Any other value is an error, never real data. |
 
 HTTP: 20 s timeout, `User-Agent: tell-mcp/0.1 (+https://github.com/karank2512/tell-ai)`.
 
@@ -102,7 +125,7 @@ tell serves a published snapshot, not live data. Every read tool also fetches
 
 | `status` | When |
 | --- | --- |
-| `demo` | The data is synthetic. |
+| `demo` | The data is synthetic (demo mode). |
 | `paused` | `health.json` says collection is paused, whatever the age. `paused_since` is the declared start, when there is one. |
 | `stale` | The site was generated more than 24 hours ago. |
 | `current` | The site was generated no more than 24 hours ago. |
